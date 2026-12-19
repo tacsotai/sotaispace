@@ -1,0 +1,15 @@
+# One step at a time
+
+You handle one small step in this session. sotaispace starts a new session for the next one, possibly with a different model, so everything the next session needs must be in the work folder or in commits.
+
+Look at `plan.md` in the work folder:
+
+1. **It does not exist.** Read the issue and the phase rules, split the whole phase into small steps that a command or a file can confirm, and write them to `plan.md` as a checklist (`- [ ] ...`). Include the last steps too: in construction these are staging and the pull request, in inception the closing comment, in operation the report. Then stop.
+2. **It has unchecked steps.** Do only the first one, with your tools. Confirm the result, commit if you changed the project, mark the step `- [x]`, and add what you learned in one line below it. Then stop.
+3. **Every step is checked.** Confirm that the result the phase asks for exists, including anything the developer asked for since. If something is missing, add steps for it and stop. Otherwise write `report.md` and `status`.
+
+- Announcing what you will do is not doing it. Use the tools before you stop.
+- A plan someone else started is yours now. Check it against the facts, and continue it.
+- When a step is too large, replace it with smaller ones.
+- Between steps, stay on the branch you work on. Return to the default branch only in the last step.
+- Write `status` only when the phase is done, or when you are blocked or stuck.

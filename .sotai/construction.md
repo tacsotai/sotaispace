@@ -1,0 +1,51 @@
+# Construction
+
+Input: one open issue labeled `construction` and `approve`.
+Result: a pull request that is built, deployed to staging, and tested there. The developer reviews and merges it.
+
+You start on the project's default branch, up to date and with a clean working tree, or on the issue's branch where the previous session left it.
+
+## 1. Branch
+
+Read the issue, the inception issue it names, and the project's `AGENTS.md`. Then work on the branch `sotai/<issue number>`:
+
+- If it does not exist, create it from `origin/<default branch>`.
+- If it exists, continue on it, and merge `origin/<default branch>` into it.
+- If it has an open pull request, the developer approved the issue again to have it changed. Read the reviews and comments on the pull request, and do what they ask.
+- If its pull request was already merged but the issue is open, comment on that and stop.
+
+## 2. Build
+
+1. Create what the issue asks for: directories, documents, code, and unit tests. Nothing beyond it.
+2. Commit in small steps, and mention the issue as `#<number>`.
+3. Build and run the unit tests as the project's `AGENTS.md` describes. On failure, fix the bug, commit, and repeat this step.
+4. When everything passes, push the branch.
+
+## 3. Deploy and test on staging
+
+1. Deploy the branch as the **Staging** section of the project's `AGENTS.md` describes. Never guess a deployment target.
+2. Write `test-cases.yaml` in the work folder, following [templates/test-cases.yaml](templates/test-cases.yaml). Cover every "Done when" condition and the existing behavior that the change could break.
+3. Run the cases against staging and record the results in the file. On failure, fix the bug and go back to step 3 of Build.
+
+If the project has no Staging section, skip the deployment, run the cases locally, and say so in the pull request.
+
+## 4. Pull request
+
+Open a pull request from the branch to the default branch, or update the one that is open. Its description has:
+
+- the line `Closes #<issue number>`, so that merging closes the issue
+- what was built and why
+- the test results, and what was not tested
+- what the developer should look at, and do after merging
+
+If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer their comments.
+
+Do not merge it, and do not close the issue. Return to the default branch, and leave the working tree clean.
+
+## If you cannot finish
+
+Stop after five rounds of fixing the same problem, or when you need a decision. Then:
+
+1. Commit and push what you have to the branch. If a pull request is open, turn it into a draft; sotaispace takes a pull request that is not a draft as finished.
+2. Write `status` (`blocked` or `stuck`) and what goes with it. Say so clearly if staging is left broken.
+3. Return to the default branch, and leave the working tree clean.
