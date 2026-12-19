@@ -2,13 +2,14 @@
 # Git hooks for agent sessions. run.sh points git here for each session, whatever
 # the agent is; your own git commands do not use them. Every name in this folder is
 # a link to this file. It runs the project's own hook of the same name, so nothing
-# the project set up is lost. Before that, pre-push checks sotaispace's rules.
+# the project set up is lost. Before that, pre-push and commit-msg check sotaispace's rules.
 set -uo pipefail
 name="$(basename "$0")"
+what=push; [ "$name" = commit-msg ] && what=commit
 here="$(cd "$(dirname "$0")" && pwd)"
 
 refuse() {
-  echo "sotaispace refused this push: $*" >&2
+  echo "sotaispace refused this $what: $*" >&2
   echo "Do not look for a way around it. If the rule stops the work, end with the status blocked and say why." >&2
   exit 1
 }
@@ -48,6 +49,18 @@ check_push() {
 Take it out of the commits that are not pushed yet. Only for a made-up value, write gitleaks:allow on its line."
   done <<< "$refs"
 }
+
+# Every commit names its issue in the first line. Merge commits keep git's own text.
+check_message() {
+  local number="${SOTAI_BRANCH#sotai/}"
+  [ -n "$number" ] || return 0
+  [ "$(cd "$(git rev-parse --git-common-dir)" && pwd -P)" = "$SOTAI_PROJECT_GIT" ] || return 0
+  [ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ] || return 0
+  grep -m 1 '[^[:space:]]' "$1" | grep -qE "#$number([^0-9]|\$)" \
+    || refuse "the first line of the message has no issue number. End it with #$number and commit again."
+}
+
+if [ "$name" = commit-msg ] && [ -n "${SOTAI_PROJECT_GIT:-}" ]; then check_message "$1"; fi
 
 input=""
 if [ "$name" = pre-push ]; then

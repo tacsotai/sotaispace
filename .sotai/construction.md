@@ -22,7 +22,7 @@ If a review or comment asks for something that will hold next time too, such as 
 
 1. If code is there already, follow [explore-codebase](skills/explore-codebase/SKILL.md) before the first change.
 2. Create what the issue asks for: directories, documents, code, and unit tests, as [test-design](skills/test-design/SKILL.md) describes. Nothing beyond it, nothing half done, and no error swallowed in silence.
-3. Commit in small steps, and mention the issue as `#<number>`.
+3. Commit in small steps. End the first line of every commit message with the issue number, such as `Add the signup form #12`.
 4. Build, and run the unit tests and the other checks, such as lint and types, as the project's `AGENTS.md` describes. On failure, fix the bug, commit, and repeat this step.
 5. When everything passes, [review](skills/review/SKILL.md) the change. If you fix something, go back to step 4.
 6. Push the branch.
