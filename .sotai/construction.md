@@ -27,6 +27,10 @@ If a review or comment asks for something that will hold next time too, such as 
 5. When everything passes, [review](skills/review/SKILL.md) the change. If you fix something, go back to step 4.
 6. Push the branch.
 
+### Adding AGENTS.md
+
+Copy [the template](templates/AGENTS.md) to the top of the project, and fill it in from what the repository shows: build files, scripts, CI, and deployment settings. Remove a line or a section that nothing in the repository supports, rather than guessing, and list in the pull request what you removed. Run the build and test commands you wrote, but do not deploy: the developer has not checked the Staging section yet.
+
 ## 3. Deploy and test on staging
 
 1. Deploy the branch as the **Staging** section of the project's `AGENTS.md` describes. Never guess a deployment target.

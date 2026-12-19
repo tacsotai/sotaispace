@@ -30,6 +30,7 @@ Use the MCP servers and web search you have. Check facts against primary sources
 Split the work into issues and create them in this project's repository, in the order they should be built.
 
 - Look for construction issues that already belong to this inception issue first. Do not create them twice.
+- If the default branch has no `AGENTS.md`, or it still holds the `...` of [the template](templates/AGENTS.md), the first issue is "Add AGENTS.md", and every other issue depends on it. Do not create it twice for one project: if an open issue does this already, depend on that one.
 - Keep each issue small enough to build, test, and review as one pull request. It may produce code, documents, or both.
 - Write each body so that it can be approved without reading anything else:
   - the line `Inception: #<number>` first, on its own, exactly like this; sotaispace uses it to link the issues

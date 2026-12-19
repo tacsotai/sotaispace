@@ -32,4 +32,5 @@ label() { echo "$existing" | grep -qix "$1" || create_label "$@"; }
 label inception    1D76DB "sotaispace: investigate and split into construction issues"
 label construction FBCA04 "sotaispace: build, test, and open a pull request"
 label approve      0E8A16 "sotaispace: go ahead with this issue"
+[ -f "$dir/AGENTS.md" ] || echo "No AGENTS.md: the first inception will propose one."
 echo "Ready: $dir"

@@ -70,9 +70,9 @@ You need macOS or Linux, `git`, an agent that can run unattended, and the comman
    .sotai/bin/add.sh <repository URL>    # any service
    ```
 
-3. Copy [.sotai/templates/AGENTS.md](.sotai/templates/AGENTS.md) to the top of your project, fill in how to build, deploy, and watch it, and push it.
+3. Open an issue in the project, and label it `inception` and `approve`.
 
-4. Open an issue in the project, and label it `inception` and `approve`.
+   If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it.
 
 To start without waiting for the schedule, run `.sotai/bin/run.sh`. With `--dry-run` it only shows what it would do. To remove the schedule, run `.sotai/bin/uninstall.sh`.
 
