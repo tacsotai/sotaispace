@@ -1,0 +1,12 @@
+# Server test cases for one construction issue.
+# The agent writes this to .sotai/work/<project>/construction-<number>/test-cases.yaml
+issue: 12
+target: https://stg.example.com
+cases:
+  - id: 1
+    condition: A visitor can sign up with an email address   # a "Done when" condition
+    steps:
+      - POST /signup with a new email address
+    expected: Status 201, and the account can log in
+    result: pass   # pass | fail | not run
+    note: ""       # what was observed when it did not pass

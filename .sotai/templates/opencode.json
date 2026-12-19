@@ -1,0 +1,32 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "machine1": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "This machine (Ollama)",
+      "options": { "baseURL": "http://127.0.0.1:11434/v1" },
+      "models": { "qwen3.6:35b-a3b": { "name": "Qwen3.6 35B-A3B" } }
+    },
+    "machine2": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Another machine (Ollama, through the SSH tunnel)",
+      "options": { "baseURL": "http://127.0.0.1:11435/v1" },
+      "models": { "qwen3.8:latest": { "name": "Qwen3.8 27B" } }
+    }
+  },
+  "permission": {
+    "bash": {
+      "*": "allow",
+      "sudo *": "deny",
+      "git push --force*": "deny",
+      "git push -f*": "deny",
+      "git push *--no-verify*": "deny",
+      "git commit *--no-verify*": "deny",
+      "gh pr merge*": "deny",
+      "gh issue * --add-label approve*": "deny",
+      "glab mr merge*": "deny",
+      "glab mr accept*": "deny",
+      "glab issue * --label approve*": "deny"
+    }
+  }
+}
