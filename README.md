@@ -140,7 +140,7 @@ sotaispace recognizes the service from each project's `origin`, so one workspace
 |---|---|
 | GitHub | [`gh`](https://cli.github.com/) |
 | GitLab | [`glab`](https://gitlab.com/gitlab-org/cli) and `jq`. New: not yet tried on a real project |
-| Others | Two small files, described in [.sotai/services/](.sotai/services/README.md) |
+| Others | A few small files, described in [.sotai/services/](.sotai/services/README.md) |
 
 For a server of your own, add a line such as `git_service git.example.com gitlab` to `.sotai/config.env`. On GitLab, read "merge request" wherever this page says "pull request".
 
@@ -168,6 +168,7 @@ Labels are the only commands.
 - sotaispace works on an issue only when it is labeled `approve` and was opened by an owner, member, or collaborator of the repository.
 - Construction work arrives as a pull request. Merge it, and its issue closes.
 - To have a pull request changed, comment on it and label its issue `approve` again.
+- A correction that will hold next time goes into the project's `AGENTS.md`, in the same pull request, so you do not have to repeat it.
 - sotaispace removes `approve` from a construction issue when its pull request is ready, and from any issue it cannot finish. In that case it comments on what it needs. Answer, and label the issue `approve` again.
 - A construction issue that depends on others waits until they are closed, and keeps its `approve` label.
 - To drop something, close the issue.
@@ -182,6 +183,8 @@ sotaispace/
 │   ├── construction.md
 │   ├── operation.md
 │   ├── steps.md             # how small models work, one step at a time
+│   ├── skills/              # know-how the rules call for: review, tests, security, ...
+│   ├── hooks/               # refuse what the rules forbid
 │   ├── config.example.env   # settings; your copy is config.env
 │   ├── bin/                 # run, schedule, add, install, uninstall
 │   ├── services/            # GitHub, GitLab, and how to add another
@@ -199,7 +202,7 @@ The schedule, the models, Git services, and notifications are set in `.sotai/con
 ## Safety
 
 - **You merge, and you release.** sotaispace pushes only to its own `sotai/<issue number>` branches and deploys only to staging, before you review the pull request.
-- It is told never to merge, push to the default branch, add `approve` itself, change production, or force-push. These are instructions to the agent, not a sandbox. Protect the default branch, give the machine only the credentials the agent may use, and a read-only account for production.
+- It is told never to merge, push to the default branch, add `approve` itself, change production, or force-push. [Hooks](.sotai/hooks/README.md) refuse what a program can check, including pushes that contain what looks like a secret. They catch mistakes; they are not a sandbox. Protect the default branch, give the machine only the credentials the agent may use, and a read-only account for production.
 - It skips a project whose clone has local changes, so your own work there is left alone. Only leftovers on its own `sotai/` branches are put aside, with `git stash`.
 - Pull requests share one staging environment, so staging shows the one that was deployed last.
 - Legal, tax, and similar findings are drafts. Have a qualified professional review them.

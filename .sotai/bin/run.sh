@@ -138,8 +138,15 @@ Git service: $service on $host. Its commands are in $SOTAI/services/$service.md.
 Work folder: $work
 Other projects in the workspace:
 ${others:-none}"
+  # The hooks in hooks/ read these. The git settings hold for this session only.
+  local branch="" project_git
+  [ "$1" = construction ] && branch="sotai/$id"
+  project_git="$(cd "$dir" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" || return 1
   # perl's alarm stands in for timeout(1), which macOS does not have
-  (cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
+  (export SOTAI SOTAI_PROJECT_GIT="$project_git" SOTAI_SLUG="$slug" SOTAI_SERVICE="$service" \
+      SOTAI_BRANCH="$branch" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
+      GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$SOTAI/hooks/git"
+    cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
     "${SESSION_TIMEOUT:-7200}" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1
 }
 

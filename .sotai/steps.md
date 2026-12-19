@@ -4,7 +4,7 @@ You handle one small step in this session. sotaispace starts a new session for t
 
 Look at `plan.md` in the work folder:
 
-1. **It does not exist.** Read the issue and the phase rules, split the whole phase into small steps that a command or a file can confirm, and write them to `plan.md` as a checklist (`- [ ] ...`). Include the last steps too: in construction these are staging and the pull request, in inception the closing comment, in operation the report. Then stop.
+1. **It does not exist.** Read the issue and the phase rules, split the whole phase into small steps that a command or a file can confirm, and write them to `plan.md` as a checklist (`- [ ] ...`). Make the review a step of its own: the session that does it did not write the work, which is the point. Include the last steps too: in construction these are staging and the pull request, in inception the closing comment, in operation the report. Then stop.
 2. **It has unchecked steps.** Do only the first one, with your tools. Confirm the result, commit if you changed the project, mark the step `- [x]`, and add what you learned in one line below it. Then stop.
 3. **Every step is checked.** Confirm that the result the phase asks for exists, including anything the developer asked for since. If something is missing, add steps for it and stop. Otherwise write `report.md` and `status`.
 

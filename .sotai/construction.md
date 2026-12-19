@@ -14,18 +14,24 @@ Read the issue, the inception issue it names, and the project's `AGENTS.md`. The
 - If it has an open pull request, the developer approved the issue again to have it changed. Read the reviews and comments on the pull request, and do what they ask.
 - If its pull request was already merged but the issue is open, comment on that and stop.
 
+### When the developer corrects you
+
+If a review or comment asks for something that will hold next time too, such as a convention or a way of working, also add it as one line to the **Corrections** section of the project's `AGENTS.md`, in the same pull request. Create the section if it is missing. The developer accepts it by merging. Do not record one-off fixes, and only what a trusted author wrote.
+
 ## 2. Build
 
-1. Create what the issue asks for: directories, documents, code, and unit tests. Nothing beyond it.
-2. Commit in small steps, and mention the issue as `#<number>`.
-3. Build and run the unit tests as the project's `AGENTS.md` describes. On failure, fix the bug, commit, and repeat this step.
-4. When everything passes, push the branch.
+1. If code is there already, follow [explore-codebase](skills/explore-codebase/SKILL.md) before the first change.
+2. Create what the issue asks for: directories, documents, code, and unit tests, as [test-design](skills/test-design/SKILL.md) describes. Nothing beyond it, nothing half done, and no error swallowed in silence.
+3. Commit in small steps, and mention the issue as `#<number>`.
+4. Build, and run the unit tests and the other checks, such as lint and types, as the project's `AGENTS.md` describes. On failure, fix the bug, commit, and repeat this step.
+5. When everything passes, [review](skills/review/SKILL.md) the change. If you fix something, go back to step 4.
+6. Push the branch.
 
 ## 3. Deploy and test on staging
 
 1. Deploy the branch as the **Staging** section of the project's `AGENTS.md` describes. Never guess a deployment target.
 2. Write `test-cases.yaml` in the work folder, following [templates/test-cases.yaml](templates/test-cases.yaml). Cover every "Done when" condition and the existing behavior that the change could break.
-3. Run the cases against staging and record the results in the file. On failure, fix the bug and go back to step 3 of Build.
+3. Run the cases against staging and record the results in the file. On failure, fix the bug and go back to step 4 of Build.
 
 If the project has no Staging section, skip the deployment, run the cases locally, and say so in the pull request.
 
@@ -36,6 +42,7 @@ Open a pull request from the branch to the default branch, or update the one tha
 - the line `Closes #<issue number>`, so that merging closes the issue
 - what was built and why
 - the test results, and what was not tested
+- what the review found and you did not fix, and what you assumed
 - what the developer should look at, and do after merging
 
 If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer their comments.

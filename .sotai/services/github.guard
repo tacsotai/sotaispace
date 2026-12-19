@@ -1,0 +1,6 @@
+# What only the developer does. See ../hooks/README.md.
+gh [^;&|]*pr +merge
+gh [^;&|]*issue +(edit|create)[^;&|]*(--add-label|--label|-l)[ =]*\\?["']?([^ "';&|]*,)?approve([,"'\\ ]|$)
+gh [^;&|]*api [^;&|]*pulls/[0-9]+/merge
+gh [^;&|]*api [^;&|]*issues/[0-9]+/labels[^;&|]*approve
+gh [^;&|]*api [^;&|]*(mergePullRequest|enablePullRequestAutoMerge)

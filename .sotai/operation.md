@@ -10,6 +10,7 @@ Result: a report to the developer. The developer decides what happens next.
 5. Write `report.md` in the work folder:
    - the first line: whether there is a problem, and the most important finding
    - findings, with numbers and the queries or commands behind them
+   - for each problem, how bad it is: critical (down, data lost or exposed), major (many users affected, no way around it), minor (few affected, or there is a way around it), or low (no user notices)
    - for each problem, what the developer should do: administration work in production, or an issue to open. For an issue, give a title, a body, and the label (`construction` when the fix is clear, `inception` when it needs investigation)
 
 Do not create issues in this phase, and do not change the project. Do not copy personal data into the report; use counts or masked values.

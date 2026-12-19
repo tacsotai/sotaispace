@@ -10,6 +10,7 @@
 
 - Build: `...`
 - Unit test: `...`
+- Lint and type check: `...`
 
 ## Staging
 
@@ -22,3 +23,8 @@
 - URL: `https://example.com`
 - Read logs: `...`
 - Read the database (read-only account): `...`
+
+## Corrections
+
+<!-- sotaispace adds a line here, in a pull request, when you correct it in a way
+     that will hold next time. Edit or remove them as you like. -->

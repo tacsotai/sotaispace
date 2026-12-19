@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Git hooks for agent sessions. run.sh points git here for each session, whatever
+# the agent is; your own git commands do not use them. Every name in this folder is
+# a link to this file. It runs the project's own hook of the same name, so nothing
+# the project set up is lost. Before that, pre-push checks sotaispace's rules.
+set -uo pipefail
+name="$(basename "$0")"
+here="$(cd "$(dirname "$0")" && pwd)"
+
+refuse() {
+  echo "sotaispace refused this push: $*" >&2
+  echo "Do not look for a way around it. If the rule stops the work, end with the status blocked and say why." >&2
+  exit 1
+}
+
+# Patterns of credentials that are easy to tell from ordinary text
+SECRETS='-----BEGIN ([A-Z]+ )*PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60}|glpat-[A-Za-z0-9_-]{20}|sk-ant-[A-Za-z0-9_-]{30}|xox[abprs]-[A-Za-z0-9-]{20}|AIza[0-9A-Za-z_-]{35}|[rs]k_live_[0-9A-Za-z]{20}'
+
+check_push() {
+  local url="$1" refs="$2" sotai git_dir local_ref local_sha remote_ref remote_sha found
+  sotai="$(cd "$SOTAI" && pwd -P)"
+  git_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+  if [ "$git_dir" != "$SOTAI_PROJECT_GIT" ]; then
+    case "$git_dir" in
+      "$sotai/work"/*) ;;
+      "$(dirname "$sotai")"/*) refuse "this session works on $SOTAI_SLUG, not on this repository." ;;
+    esac
+    return 0   # a repository that a test or a tool made elsewhere
+  fi
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -n "$local_ref" ] || continue
+    # Other remotes can be deployment targets, so the branch is free there.
+    if printf '%s' "$url" | grep -qiF -- "$SOTAI_SLUG"; then
+      [ -n "$SOTAI_BRANCH" ] || refuse "this phase pushes nothing."
+      [ "$remote_ref" = "refs/heads/$SOTAI_BRANCH" ] || refuse "push only to $SOTAI_BRANCH, not to $remote_ref."
+      case "$local_sha" in *[!0]*) ;; *) refuse "do not delete the branch." ;; esac
+      case "$remote_sha" in
+        *[!0]*) git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null \
+          || refuse "the branch on the server has commits you do not have. Fetch and merge them; never force-push." ;;
+      esac
+    fi
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    # Name the files only: the value itself must not reach the log.
+    found="$(git log -p --no-color --no-ext-diff --format= "$local_sha" --not --remotes 2>/dev/null \
+      | awk '/^\+\+\+ /{file=substr($0,7); next} /^\+/{print file "\t" $0}' \
+      | grep -E -- "$SECRETS" | grep -v 'gitleaks:allow' | cut -f 1 | sort -u)"
+    [ -z "$found" ] || refuse "a commit adds what looks like a secret in: $(echo "$found" | tr '\n' ' ')
+Take it out of the commits that are not pushed yet. Only for a made-up value, write gitleaks:allow on its line."
+  done <<< "$refs"
+}
+
+input=""
+if [ "$name" = pre-push ]; then
+  input="$(cat)"
+  [ -z "${SOTAI_PROJECT_GIT:-}" ] || check_push "${2:-}" "$input"
+fi
+
+# The project's own hook. Without run.sh's settings, git knows where it is.
+hook="$(env -u GIT_CONFIG_COUNT git rev-parse --git-path "hooks/$name")"
+[ -x "$hook" ] || exit 0
+[ "$(cd "$(dirname "$hook")" && pwd)" != "$here" ] || exit 0
+if [ "$name" = pre-push ]; then
+  [ -z "$input" ] || input="$input
+"
+  printf '%s' "$input" | "$hook" "$@"
+else
+  exec "$hook" "$@"
+fi

@@ -1,0 +1,6 @@
+# What only the developer does. See ../hooks/README.md.
+glab [^;&|]*mr +(merge|accept)
+glab [^;&|]*issue +(update|create)[^;&|]*(--label|-l)[ =]*\\?["']?([^ "';&|]*,)?approve([,"'\\ ]|$)
+glab [^;&|]*api [^;&|]*merge_requests/[0-9]+/merge
+glab [^;&|]*api [^;&|]*labels=[^ ;&|]*approve[^;&|]*(PUT|POST)
+glab [^;&|]*api [^;&|]*(PUT|POST)[^;&|]*labels=[^ ;&|]*approve
