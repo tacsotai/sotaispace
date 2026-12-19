@@ -1,0 +1,11 @@
+# AGENTS.md
+
+This repository is sotaispace itself. These rules are for agents that develop it.
+
+- The rules for the agent that sotaispace runs are in `.sotai/`. Edit them as part of sotaispace, but do not follow them while working on this repository.
+- The Workflow section of [README.md](README.md#workflow) and [WORKFLOW.md](WORKFLOW.md) are the specification. Do not change them unless the maintainer asks. When `.sotai/` disagrees with them, fix `.sotai/`.
+- Top-level folders other than `.sotai/` are projects placed in the workspace. Each one is its own git repository. Do not edit or commit them from here.
+- Never push to `master`. Every change goes through a pull request.
+- Keep what is specific to one Git service in `.sotai/services/`.
+- Scripts must run on both macOS and Linux, including the bash 3.2 that ships with macOS.
+- Write everything in this repository in English: documents, code comments, commit messages, issues, and pull requests.
