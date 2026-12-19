@@ -1,0 +1,379 @@
+#!/usr/bin/env bash
+# One run: inception, construction, and operation for every project.
+#   run.sh [--dry-run] [project ...]
+#   run.sh --waiting <model>
+#   run.sh --scheduled
+# Without project names, it goes through every git repository in the workspace.
+# With --waiting, it does only the work that waited for that model; lend.sh uses this.
+# With --scheduled, work that stopped with an error rests for an hour; schedule.sh uses this.
+# All state lives on the issues and pull requests, so it can be stopped and started at any time.
+set -uo pipefail
+SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
+WORKSPACE="$(dirname "$SOTAI")"
+DRY=0; WAITING=""; SCHEDULED=0
+case "${1:-}" in
+  --dry-run) DRY=1; shift ;;
+  --scheduled) SCHEDULED=1; shift ;;
+  --waiting) WAITING="${2:?model name}"; shift 2 ;;
+esac
+
+[ -f "$SOTAI/config.env" ] || { echo "Run .sotai/bin/install.sh first." >&2; exit 1; }
+# The PATH at install time: launchd, systemd, and SSH start with a bare one.
+# shellcheck source=/dev/null
+[ -f "$SOTAI/path.env" ] && source "$SOTAI/path.env"
+# shellcheck source=settings.sh
+source "$SOTAI/bin/settings.sh"
+# shellcheck source=judge.sh
+source "$SOTAI/bin/judge.sh"
+check_models || exit 1
+# Dates in logs and reports follow the schedule's time zone.
+[ -n "${TIMEZONE:-}" ] && export TZ="$TIMEZONE"
+case " $MODELS " in *" ${WAITING:-${MODELS##* }} "*) ;; *) echo "unknown model: $WAITING" >&2; exit 1 ;; esac
+
+MARKER='<!-- sotai:inception -->'
+
+log() { echo "[$(date '+%F %T')] $*"; }
+notify() {
+  log "notify: $1"
+  [ "$DRY" = 1 ] || send "$1" || log "notification failed"
+}
+
+# notify_daily <message>: for what stays true until somebody acts. Frequent runs
+# would repeat it, so send the same message only once a day.
+notify_daily() {
+  local line kept
+  line="$(date +%F) $1"
+  if grep -qxF -- "$line" "$SOTAI/.notified" 2>/dev/null; then log "already notified today: $1"; return; fi
+  if [ "$DRY" = 0 ]; then
+    kept="$(grep "^$(date +%F) " "$SOTAI/.notified" 2>/dev/null)"
+    printf '%s\n' ${kept:+"$kept"} "$line" > "$SOTAI/.notified"
+  fi
+  notify "$1"
+}
+
+# One run at a time. A lock left behind by a dead process is taken over.
+LOCK="$SOTAI/.lock"
+while ! mkdir "$LOCK" 2>/dev/null; do
+  if kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then
+    # A lent model stays connected meanwhile, and the other run may use it too.
+    [ -n "$WAITING" ] && { sleep 30; continue; }
+    log "already running"; exit 0
+  fi
+  rm -rf "$LOCK"
+done
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
+trap 'exit 130' INT TERM
+
+# waiting/<model> lists the tasks that need a model that was away. A project's
+# tasks are removed once its issues are read, and written again if they still wait.
+tasks=""
+if [ -n "$WAITING" ]; then
+  tasks="$(cat "$SOTAI/waiting/$WAITING" 2>/dev/null)"
+  [ -n "$tasks" ] || { log "nothing waits for $WAITING"; exit 0; }
+elif [ "$DRY" = 0 ] && [ $# -eq 0 ]; then
+  rm -rf "$SOTAI/waiting"
+fi
+
+# approved <phase>: numbers of the approved open issues, oldest first
+approved() {
+  local out
+  out="$(approved_issues "$1")" || return 1
+  echo "$out" | sort -n
+}
+
+# inception_done <number>: has the agent posted its closing comment?
+inception_done() {
+  local out
+  out="$(comments_with "$1" "$MARKER")" || return 2
+  [ -n "$out" ]
+}
+
+# waiting_for <number>: open issues named in its "Depends on:" line
+waiting_for() {
+  local deps dep state
+  deps="$(issue_body "$1")" || return 1
+  deps="$(echo "$deps" | grep -i '^Depends on:' | grep -oE '#[0-9]+' | tr -d '#')"
+  for dep in $deps; do
+    state="$(issue_state "$dep")" || return 1
+    [ "$state" = closed ] || printf '#%s ' "$dep"
+  done
+}
+
+# prepare: bring the clone up to date, without touching a developer's own work.
+# A session that was cut off can leave the clone on its sotai/ branch. Put its
+# leftovers aside and go back to the default branch.
+prepare() {
+  local current
+  [ "$DRY" = 1 ] && return 0
+  current="$(git -C "$dir" symbolic-ref --short -q HEAD)"
+  case "$current" in
+    sotai/*)
+      if [ -n "$(git -C "$dir" status --porcelain)" ]; then
+        log "$slug: stashing what was left on $current"
+        git -C "$dir" stash push -q -u -m "sotaispace: left on $current" || return 1
+      fi
+      git -C "$dir" switch -q "$default_branch" || return 1
+      ;;
+    "$default_branch") ;;
+    *) return 1 ;;
+  esac
+  [ -z "$(git -C "$dir" status --porcelain)" ] || return 1
+  git -C "$dir" pull -q --ff-only
+}
+
+# run_session <phase> <task>: one session of the model chosen with use_model
+run_session() {
+  local prompt
+  prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
+  [ "$mode" = step ] && prompt="$prompt
+Work one step at a time, as $SOTAI/steps.md describes. Do one step in this session, then stop."
+  prompt="$prompt
+
+Phase: $1
+Task: $2
+Project: $slug, in $dir
+Default branch: $default_branch
+Git service: $service on $host. Its commands are in $SOTAI/services/$service.md.
+Work folder: $work
+Other projects in the workspace:
+${others:-none}"
+  # perl's alarm stands in for timeout(1), which macOS does not have
+  (cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
+    "${SESSION_TIMEOUT:-7200}" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1
+}
+
+# progress <id>: changes when there is a new commit or the checklist moves
+progress() {
+  git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$1"
+  grep -E '^[[:space:]]*- \[[ xX]\]' "$work/plan.md" 2>/dev/null
+}
+
+# finished <phase> <id> <status>: check the result itself, not only what the model says
+finished() {
+  case "$1" in
+    inception) inception_done "$2" ;;
+    construction) [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] ;;
+    operation) [ "$3" = done ] && [ -s "$work/report.md" ] ;;
+  esac
+}
+
+# run_task <phase> <id> <task>: try the phase's models in order. Sets result:
+#   done       the result exists
+#   blocked    the model asked the developer for something, in a comment
+#   exhausted  every model got stuck
+#   retry      a model that could still do it was away or failed; see reason
+run_task() {
+  local phase="$1" id="$2" task="$3" m order steps n stalls before status rc away="" failed="" gave_up
+  local mode health cmd commit size moved verdict
+  work="$SOTAI/work/$name/$phase-$id"; result=retry; reason="dry run"
+  log "$slug: $phase $id"
+  [ "$DRY" = 1 ] && return
+  mkdir -p "$work"; rm -f "$work/report.md" "$work/status" "$work/failed"
+  case "$phase" in
+    inception) order="$INCEPTION_MODELS" ;;
+    construction) order="$CONSTRUCTION_MODELS" ;;
+    operation) order="$OPERATION_MODELS" ;;
+  esac
+
+  for m in $order; do
+    # Models that got stuck in an earlier run do not start over.
+    grep -qxF "$m" "$work/stuck" 2>/dev/null && continue
+    use_model "$m"
+    if ! alive; then log "$m does not respond"; away="$away $m"; continue; fi
+    log "$m starts"
+    steps=1; [ "$mode" = step ] && steps="${MAX_STEPS:-30}"
+    n=0; stalls=0; gave_up=1
+    while [ "$n" -lt "$steps" ]; do
+      n=$((n + 1)); before="$(progress "$id")"; rm -f "$work/status"
+      commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$id" || git -C "$dir" rev-parse HEAD)"
+      echo "=== $(date '+%F %T') $m, session $n" >> "$work/agent.log"
+      size="$(($(wc -c < "$work/agent.log")))"
+      run_session "$phase" "$task"; rc=$?
+      status="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
+      if finished "$phase" "$id" "$status"; then result=done; rm -f "$work/stuck"; return; fi
+      [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
+      [ "$status" = stuck ] && break
+      if [ "$rc" != 0 ]; then
+        log "$m: session $n ended with exit $rc"
+        if ! alive; then away="$away $m"; gave_up=0; break; fi
+      fi
+      moved=moved; [ "$(progress "$id")" = "$before" ] && moved=still
+      if [ "$mode" = step ] && [ "${JUDGE_MODE:-off}" != off ] && { [ "$rc" = 0 ] || [ "$rc" = 142 ]; }; then
+        judge "$m" "$n" "$commit" "$size" "$moved"
+        if [ "$JUDGE_MODE" = act ]; then
+          case "$verdict" in progress) moved=moved ;; stuck) moved=still ;; esac
+        fi
+      fi
+      if [ "$moved" = still ]; then stalls=$((stalls + 1)); else stalls=0; fi
+      if [ "$stalls" -ge "${STALL_STEPS:-3}" ] || [ "$n" -ge "$steps" ]; then
+        # A crash or a usage limit says nothing about the model, so it may try
+        # again next time. A step that runs into the time limit (142) counts as stuck.
+        if [ "$rc" != 0 ] && { [ "$mode" = whole ] || [ "$rc" != 142 ]; }; then
+          failed="$failed $m"; gave_up=0
+        fi
+        break
+      fi
+    done
+    if [ "$gave_up" = 1 ]; then log "$m is stuck"; echo "$m" >> "$work/stuck"; fi
+  done
+
+  if [ -n "$away$failed" ]; then
+    reason="${away:+not available:$away. }${failed:+stopped with an error:$failed. }"
+    [ -z "$failed" ] || touch "$work/failed"
+    mkdir -p "$SOTAI/waiting"
+    for m in $away; do echo "$name/$phase-$id" >> "$SOTAI/waiting/$m"; done
+  else
+    result=exhausted; rm -f "$work/stuck"
+  fi
+}
+
+summary() { head -n 1 "$work/report.md" 2>/dev/null | sed 's/^#* *//' | cut -c 1-300; }
+
+# The approval is used up: the issue waits for the developer.
+unapprove() {
+  remove_approve "$1" || log "could not remove approve from #$1"
+}
+
+# unfinished <number>: hand the issue back, or keep the approval and try again
+unfinished() {
+  if [ "$result" = retry ]; then
+    notify_daily "$slug #$1 waits: ${reason}It will be retried. $(issue_url "$1")"
+    return
+  fi
+  [ "$result" = exhausted ] && {
+    comment_issue "$1" "No configured model could finish this. $(summary)" \
+      || log "could not comment on #$1"
+  }
+  unapprove "$1"
+  notify "$slug #$1 needs you: $(summary) Label it approve again to retry. $(issue_url "$1")"
+}
+
+run_inception() {
+  run_task inception "$1" "issue #$1"
+  [ "$DRY" = 1 ] && return
+  if [ "$result" = done ]; then
+    notify "$slug #$1: construction issues are ready to approve. $(summary) $(issue_url "$1")"
+  else
+    unfinished "$1"
+  fi
+}
+
+run_construction() {
+  run_task construction "$1" "issue #$1"
+  [ "$DRY" = 1 ] && return
+  if [ "$result" = done ]; then
+    unapprove "$1"
+    notify "$slug #$1: the pull request is ready to review. $(summary) $(ready_pr "$1")"
+  else
+    unfinished "$1"
+  fi
+}
+
+# selected <phase-id>: with --waiting, only the tasks that waited for that model.
+# With --scheduled, not a task that failed within the last hour: with a short
+# interval, a crash or a usage limit would start new sessions without end.
+selected() {
+  if [ -n "$WAITING" ]; then
+    printf '%s\n' "$tasks" | grep -qxF "$name/$1"
+  elif [ "$SCHEDULED" = 1 ]; then
+    [ -z "$(find "$SOTAI/work/$name/$1/failed" -mmin -60 2>/dev/null)" ]
+  fi
+}
+
+# Close an inception issue once every construction issue that names it is closed.
+finish_inception() {
+  local n="$1" states
+  states="$(linked_states "$n")" || return
+  [ -n "$states" ] || return
+  echo "$states" | grep -q open && return
+  log "$slug: every construction issue of #$n is closed"
+  [ "$DRY" = 1 ] && return
+  close_issue "$n" "All construction issues are closed." \
+    && notify "$slug #$n is complete. $(issue_url "$n")"
+}
+
+run_project() {
+  local inceptions constructions todo="" build="" waits n rc today
+  if ! inceptions="$(approved inception)" || ! constructions="$(approved construction)"; then
+    notify_daily "$slug: could not read the issues."; return
+  fi
+  if [ -n "$WAITING" ]; then
+    awk -v p="$name/" 'index($0, p) != 1' "$SOTAI/waiting/$WAITING" > "$LOCK/waiting" \
+      && mv "$LOCK/waiting" "$SOTAI/waiting/$WAITING"
+  fi
+  for n in $inceptions; do
+    selected "inception-$n" || continue
+    inception_done "$n"; rc=$?
+    [ "$rc" = 1 ] && todo="$todo $n"
+  done
+
+  for n in $constructions; do
+    selected "construction-$n" || continue
+    if ! waits="$(waiting_for "$n")"; then log "$slug: could not read what #$n depends on"
+    elif [ -n "$waits" ]; then log "$slug: #$n waits for $waits"
+    else build="$build $n"; fi
+  done
+
+  if [ -n "$todo$build" ]; then
+    if prepare; then
+      for n in $todo; do run_inception "$n"; done
+      for n in $build; do
+        prepare || { notify_daily "$slug: skipped from #$n, the clone is not clean or not up to date."; break; }
+        run_construction "$n"
+      done
+    else
+      notify_daily "$slug: skipped, the clone has local changes, is not on the default branch, or cannot be updated."
+    fi
+  fi
+  for n in $inceptions; do finish_inception "$n"; done
+
+  # Operation reports once a day, however often sotaispace runs.
+  today="$(date +%F)"
+  if grep -q '^## Production' "$dir/AGENTS.md" 2>/dev/null && selected "operation-$today" \
+    && [ ! -e "$SOTAI/work/$name/operation-$today/reported" ]; then
+    run_task operation "$today" "report on production"
+    [ "$DRY" = 1 ] && return
+    [ "$result" = retry ] || touch "$work/reported"
+    case "$result" in
+      done) notify "$slug operation: $(summary) Full report: $work/report.md" ;;
+      retry) notify_daily "$slug operation: no report. $reason" ;;
+      *) notify "$slug operation: no report. $(summary) See $work/agent.log" ;;
+    esac
+  fi
+}
+
+# sotaispace's own repository is not a project, even when another clone of it is here.
+self="$(find_remote "$WORKSPACE" && echo "$host/$slug" | tr '[:upper:]' '[:lower:]')"
+
+# Every project in the workspace, as "folder<TAB>host<TAB>owner/repo<TAB>service"
+projects=""
+for d in "$WORKSPACE"/*/; do
+  [ -e "$d/.git" ] || continue
+  if find_remote "$d"; then
+    [ "$(echo "$host/$slug" | tr '[:upper:]' '[:lower:]')" = "$self" ] \
+      && { log "skipped $(basename "$d"): a clone of sotaispace itself"; continue; }
+    git -C "$d" fetch -q || log "could not fetch $d"
+    projects="$projects$(basename "$d")	$host	$slug	$service
+"
+  else
+    log "skipped $(basename "$d"): its origin is not on a known Git service"
+  fi
+done
+
+for wanted in "$@"; do
+  printf '%s' "$projects" | cut -f 1 | grep -qxF -- "${wanted%/}" || log "no such project: $wanted"
+done
+
+while IFS='	' read -r name host slug service <&3; do
+  if [ $# -gt 0 ]; then
+    match=0
+    for wanted in "$@"; do [ "${wanted%/}" = "$name" ] && match=1; done
+    [ "$match" = 1 ] || continue
+  fi
+  dir="$WORKSPACE/$name"
+  others="$(printf '%s' "$projects" | awk -F '\t' -v me="$name" -v ws="$WORKSPACE" '$1 != me { print "- " $1 " (" $2 "/" $3 "), in " ws "/" $1 }')"
+  if use_service && service_open; then run_project
+  else log "skipped $name: cannot read $host/$slug"; fi
+done 3< <(printf '%s' "$projects")
+log "finished"
