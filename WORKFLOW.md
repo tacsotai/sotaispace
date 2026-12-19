@@ -24,6 +24,9 @@ loop hit: tech, marketing, legal, finance, operations, ...
   note over s,A: Repository Interconnection
 
   s->>m: investigations
+  opt no AGENTS.md
+    s->>A: create an issue "Add AGENTS.md"
+  end
   loop create "construction" issues
     s->>A: create an issue labeled "construction"
   end
