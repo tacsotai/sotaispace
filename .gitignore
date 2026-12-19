@@ -1,0 +1,19 @@
+# Projects live in the workspace as their own git repositories
+/*/
+!/.sotai/
+
+# Personal settings and everything sotaispace writes while running
+/.sotai/config.env
+/.sotai/path.env
+/.sotai/work/
+/.sotai/waiting/
+/.sotai/run.log
+/.sotai/run.log.1
+/.sotai/.lock/
+/.sotai/.last-check
+/.sotai/.notified
+/.sotai/lend/lend.env
+/.sotai/lend/*.log
+/.sotai/lend/.lock/
+
+.DS_Store
