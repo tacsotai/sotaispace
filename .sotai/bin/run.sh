@@ -190,7 +190,7 @@ COMMENTS>>>
 The developer approved this issue again to have its pull request changed: $(sed -n 2p "$work/change")
 This is everything the developer wrote there since your last answer, so do not search for comments. $asked
 Do what it asks. The plan must cover each point. Work from before that, in plan.old.md and agent.log, does not answer them.
-When everything is pushed, answer on the pull request, and put the line $ANSWER into the comment."
+When everything is pushed, answer on the pull request with the command answer."
   fi
   prompt="$prompt
 
@@ -198,10 +198,13 @@ Phase: $1
 Task: $2
 Project: $slug, in $dir
 Default branch: $default_branch
-Git service: $service on $host. Its commands are in $SOTAI/services/$service.md.
+Git service: $service on $host
 Work folder: $work
 Other projects in the workspace:
-${others:-none}"
+${others:-none}
+
+Use these commands for issues and pull requests. They know the project and need no other options:
+$(bash "$SOTAI/bin/hub.sh" help "$1")"
   # The hooks in hooks/ read these. The git settings hold for this session only.
   local branch="" project_git
   [ "$1" = construction ] && branch="sotai/$id"
