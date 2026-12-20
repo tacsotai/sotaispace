@@ -31,6 +31,7 @@ check_models || exit 1
 case " $MODELS " in *" ${WAITING:-${MODELS##* }} "*) ;; *) echo "unknown model: $WAITING" >&2; exit 1 ;; esac
 
 MARKER='<!-- sotai:inception -->'
+ANSWER='<!-- sotai:answer -->'
 
 log() { echo "[$(date '+%F %T')] $*"; }
 notify() {
@@ -123,6 +124,25 @@ prepare() {
   git -C "$dir" pull -q --ff-only
 }
 
+# start_change <number>: did the developer approve the issue again to have its open
+# pull request changed? The plan of the first round, with every step checked, would
+# then pass for finished work, so put it aside. Do this once for each approval: a run
+# that was cut off continues with its own plan. The file change keeps, line by line,
+# the time of the approval, the pull request, its last commit, and the answers on it.
+start_change() {
+  local approved url head answers
+  approved="$(change_request "$1")" || return 1
+  [ -n "$approved" ] || return 0
+  [ "$(head -n 1 "$work/change" 2>/dev/null)" = "$approved" ] && return 0
+  url="$(ready_pr "$1" | head -n 1)" && [ -n "$url" ] || return 1
+  head="$(git -C "$dir" rev-parse -q --verify "refs/remotes/origin/sotai/$1")" || return 1
+  answers="$(pr_comments_with "${url##*/}" "$ANSWER")" || return 1
+  log "$slug: the developer asked for a change of $url"
+  if [ -e "$work/plan.md" ]; then mv "$work/plan.md" "$work/plan.old.md" || return 1; fi
+  rm -f "$work/stuck"
+  printf '%s\n' "$approved" "$url" "$head" ${answers:+"$answers"} > "$work/change"
+}
+
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
   local prompt
@@ -131,6 +151,10 @@ run_session() {
 Work one step at a time, as $SOTAI/steps.md describes. Do one step in this session, then stop."
   [ "$1" = inception ] && [ -s "$work/check.txt" ] && prompt="$prompt
 The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
+  [ "$1" = construction ] && [ -s "$work/change" ] && prompt="$prompt
+The developer approved this issue again to have its pull request changed: $(sed -n 2p "$work/change")
+Read the reviews and comments on that pull request before anything else, and do what they ask. The plan must cover each of them. Work from before that, in plan.old.md and agent.log, does not answer them.
+When everything is pushed, answer on the pull request, and put the line $ANSWER into the comment."
   prompt="$prompt
 
 Phase: $1
@@ -175,12 +199,29 @@ check_inception() {
   return "$rc"
 }
 
+# changed <number>: after a request for a change, is there a new commit on the pull
+# request, or a new answer? Merging the default branch into it is not a change. If
+# there is neither, correct the report, which says the work is done.
+# Fails with 2 when the Git service does not answer.
+changed() {
+  local url head answers
+  [ -s "$work/change" ] || return 0
+  url="$(sed -n 2p "$work/change")"; head="$(sed -n 3p "$work/change")"
+  git -C "$dir" fetch -q || return 2
+  [ -n "$(git -C "$dir" rev-list --no-merges "$head..refs/remotes/origin/sotai/$1" "^refs/remotes/origin/$default_branch")" ] && return 0
+  answers="$(pr_comments_with "${url##*/}" "$ANSWER")" || return 2
+  [ -n "$(printf '%s\n' "$answers" | grep -vxF -f "$work/change")" ] && return 0
+  log "$slug: the agent says #$1 is done, but nothing changed on $url"
+  echo "The agent said it was done, but the pull request has no new commit and no answer to your comments." > "$work/report.md"
+  return 1
+}
+
 # finished <phase> <id> <status>: check the result itself, not only what the model says.
 # Fails with 2 when that is not possible now.
 finished() {
   case "$1" in
     inception) inception_done "$2" && check_inception "$2" ;;
-    construction) [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] ;;
+    construction) [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] && changed "$2" ;;
     operation) [ "$3" = done ] && [ -s "$work/report.md" ] ;;
   esac
 }
@@ -214,6 +255,10 @@ run_task() {
     esac
   fi
 
+  if [ "$phase" = construction ] && ! start_change "$id"; then
+    reason="Could not read its pull request. "; return
+  fi
+
   for m in $order; do
     # Models that got stuck in an earlier run do not start over.
     grep -qxF "$m" "$work/stuck" 2>/dev/null && continue
@@ -231,9 +276,11 @@ run_task() {
       status="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
       finished "$phase" "$id" "$status"; ended=$?
       [ "$ended" = 0 ] && { result=done; rm -f "$work/stuck"; return; }
-      [ "$phase" = inception ] && [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
+      [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
       # A whole model gets one more session to fix what the check found.
       [ "$mode" = whole ] && [ "$phase" = inception ] && [ -s "$work/check.txt" ] && steps=2
+      # The same when it says a change is done that is not there.
+      [ "$mode" = whole ] && [ "$phase" = construction ] && [ "$status" = done ] && [ -s "$work/change" ] && steps=2
       [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
       [ "$status" = stuck ] && break
       if [ "$rc" != 0 ]; then

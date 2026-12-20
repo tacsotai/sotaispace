@@ -11,7 +11,7 @@ Read the issue, the inception issue it names, and the project's `AGENTS.md`. The
 
 - If it does not exist, create it from `origin/<default branch>`.
 - If it exists, continue on it, and merge `origin/<default branch>` into it.
-- If it has an open pull request, the developer approved the issue again to have it changed. Read the reviews and comments on the pull request, and do what they ask.
+- If it has an open pull request, the developer approved the issue again to have it changed. Read the reviews and comments on the pull request, and do what they ask. A plan or a report from before does not answer them: sotaispace accepts `done` only when there is a new commit or an answer on the pull request.
 - If its pull request was already merged but the issue is open, comment on that and stop.
 
 ### When the developer corrects you
@@ -54,7 +54,7 @@ Open a pull request from the branch to the default branch, or update the one tha
 - what the review found and you did not fix, and what you assumed
 - what the developer should look at, and do after merging
 
-If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer their comments.
+If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer on the pull request: for each request, what you changed, or why you did not. Put the line `<!-- sotai:answer -->` into that comment.
 
 Do not merge it, and do not close the issue. Return to the default branch, and leave the working tree clean.
 

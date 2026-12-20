@@ -37,6 +37,17 @@ ready_pr() {
   gh pr list -R "$slug" --head "sotai/$1" --state open --json url,isDraft,isCrossRepository \
     --jq '.[] | select((.isDraft or .isCrossRepository) | not) | .url'
 }
+change_request() {
+  local opened approved
+  opened="$(gh pr list -R "$slug" --head "sotai/$1" --state open --json createdAt,isDraft,isCrossRepository \
+    --jq '.[] | select((.isDraft or .isCrossRepository) | not) | .createdAt')" || return 1
+  [ -n "$opened" ] || return 0
+  approved="$(gh api --paginate "repos/$slug/issues/$1/events?per_page=100" \
+    --jq '.[] | select(.event == "labeled" and .label.name == "approve") | .created_at')" || return 1
+  newer_approval "$opened" "$approved"
+}
+# On GitHub, the comments on a pull request are those of the issue with its number.
+pr_comments_with() { comments_with "$1" "$2"; }
 
 comment_issue() { gh issue comment "$1" -R "$slug" --body "$2" >/dev/null; }
 close_issue() { gh issue close "$1" -R "$slug" --comment "$2" >/dev/null; }
