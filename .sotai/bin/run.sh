@@ -129,6 +129,8 @@ run_session() {
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
   [ "$mode" = step ] && prompt="$prompt
 Work one step at a time, as $SOTAI/steps.md describes. Do one step in this session, then stop."
+  [ "$1" = inception ] && [ -s "$work/check.txt" ] && prompt="$prompt
+The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
   prompt="$prompt
 
 Phase: $1
@@ -144,7 +146,7 @@ ${others:-none}"
   [ "$1" = construction ] && branch="sotai/$id"
   project_git="$(cd "$dir" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" || return 1
   # perl's alarm stands in for timeout(1), which macOS does not have
-  (export SOTAI SOTAI_PROJECT_GIT="$project_git" SOTAI_SLUG="$slug" SOTAI_SERVICE="$service" \
+  (export SOTAI SOTAI_DIR="$dir" SOTAI_PROJECT_GIT="$project_git" SOTAI_SLUG="$slug" SOTAI_SERVICE="$service" \
       SOTAI_BRANCH="$branch" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
       GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$SOTAI/hooks/git"
     cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
@@ -157,10 +159,27 @@ progress() {
   grep -E '^[[:space:]]*- \[[ xX]\]' "$work/plan.md" 2>/dev/null
 }
 
-# finished <phase> <id> <status>: check the result itself, not only what the model says
+# check_inception <number>: do its construction issues hold against the facts?
+# The errors stay in check.txt for the next session, and the rest in checked.txt.
+# Fails with 2 when the check could not run.
+check_inception() {
+  local rc
+  SOTAI_DIR="$dir" bash "$SOTAI/bin/check.sh" inception "$1" > "$work/checked.txt" 2>&1; rc=$?
+  rm -f "$work/check.txt"
+  case "$rc" in
+    0) rm -f "$work/unchecked" ;;
+    1) grep '^error: ' "$work/checked.txt" > "$work/check.txt"
+       log "$slug: $(grep -c . "$work/check.txt") errors in the issues of #$1" ;;
+    *) log "$slug: could not check the issues of #$1: $(tail -n 1 "$work/checked.txt")"; rc=2 ;;
+  esac
+  return "$rc"
+}
+
+# finished <phase> <id> <status>: check the result itself, not only what the model says.
+# Fails with 2 when that is not possible now.
 finished() {
   case "$1" in
-    inception) inception_done "$2" ;;
+    inception) inception_done "$2" && check_inception "$2" ;;
     construction) [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] ;;
     operation) [ "$3" = done ] && [ -s "$work/report.md" ] ;;
   esac
@@ -172,7 +191,7 @@ finished() {
 #   exhausted  every model got stuck
 #   retry      a model that could still do it was away or failed; see reason
 run_task() {
-  local phase="$1" id="$2" task="$3" m order steps n stalls before status rc away="" failed="" gave_up
+  local phase="$1" id="$2" task="$3" m order steps n stalls before status rc away="" failed="" gave_up ended
   local mode health cmd commit size moved verdict
   work="$SOTAI/work/$name/$phase-$id"; result=retry; reason="dry run"
   log "$slug: $phase $id"
@@ -183,6 +202,17 @@ run_task() {
     construction) order="$CONSTRUCTION_MODELS" ;;
     operation) order="$OPERATION_MODELS" ;;
   esac
+
+  if [ "$phase" = inception ]; then
+    # The closing comment alone does not end the phase: until the check has passed,
+    # this file makes the next run continue.
+    touch "$work/unchecked"; rm -f "$work/check.txt"
+    finished inception "$id" ""; rc=$?
+    case "$rc" in
+      0) result=done; rm -f "$work/stuck"; return ;;
+      2) reason="The Git service did not answer. "; return ;;
+    esac
+  fi
 
   for m in $order; do
     # Models that got stuck in an earlier run do not start over.
@@ -199,7 +229,11 @@ run_task() {
       size="$(($(wc -c < "$work/agent.log")))"
       run_session "$phase" "$task"; rc=$?
       status="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
-      if finished "$phase" "$id" "$status"; then result=done; rm -f "$work/stuck"; return; fi
+      finished "$phase" "$id" "$status"; ended=$?
+      [ "$ended" = 0 ] && { result=done; rm -f "$work/stuck"; return; }
+      [ "$phase" = inception ] && [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
+      # A whole model gets one more session to fix what the check found.
+      [ "$mode" = whole ] && [ "$phase" = inception ] && [ -s "$work/check.txt" ] && steps=2
       [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
       [ "$status" = stuck ] && break
       if [ "$rc" != 0 ]; then
@@ -243,6 +277,23 @@ unapprove() {
   remove_approve "$1" || log "could not remove approve from #$1"
 }
 
+# check_errors: what the check found and no model fixed, for a comment
+check_errors() {
+  [ -s "$work/check.txt" ] || return 0
+  printf '\n\nDo not approve the construction issues yet. These errors are left:\n\n%s' "$(sed 's/^error: /- /' "$work/check.txt")"
+}
+
+# report_unconfirmed <number>: tell the developer what the check could not confirm.
+# The agent may have chosen it for a good reason, or made it up.
+report_unconfirmed() {
+  local found
+  found="$(grep '^warning: ' "$work/checked.txt" 2>/dev/null | sed 's/^warning: /- /')"
+  [ -n "$found" ] || return 0
+  comment_issue "$1" "Before you approve, look at what the check could not confirm. A name that the project does not mention is the agent's own choice:
+
+$found" || log "could not comment on #$1"
+}
+
 # unfinished <number>: hand the issue back, or keep the approval and try again
 unfinished() {
   if [ "$result" = retry ]; then
@@ -250,7 +301,7 @@ unfinished() {
     return
   fi
   [ "$result" = exhausted ] && {
-    comment_issue "$1" "No configured model could finish this. $(summary)" \
+    comment_issue "$1" "No configured model could finish this. $(summary)$(check_errors)" \
       || log "could not comment on #$1"
   }
   unapprove "$1"
@@ -261,6 +312,7 @@ run_inception() {
   run_task inception "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ]; then
+    report_unconfirmed "$1"
     notify "$slug #$1: construction issues are ready to approve. $(summary) $(issue_url "$1")"
   else
     unfinished "$1"
@@ -313,7 +365,7 @@ run_project() {
   for n in $inceptions; do
     selected "inception-$n" || continue
     inception_done "$n"; rc=$?
-    [ "$rc" = 1 ] && todo="$todo $n"
+    if [ "$rc" = 1 ] || { [ "$rc" = 0 ] && [ -e "$SOTAI/work/$name/inception-$n/unchecked" ]; }; then todo="$todo $n"; fi
   done
 
   for n in $constructions; do
