@@ -48,17 +48,40 @@ change_request() {
 }
 # On GitHub, the comments on a pull request are those of the issue with its number.
 pr_comments_with() { comments_with "$1" "$2"; }
+issue_comments() {
+  gh api --paginate "repos/$slug/issues/$1/comments?per_page=100" \
+    --jq ".[] | $TRUSTED | select((.body // \"\") != \"\") | [.created_at, .user.login, \"-\", (.body | @base64)] | @tsv"
+}
 # Reviews, the conversation, and the comments on lines are three separate lists.
 pr_comments() {
   local row='(.body | @base64)] | @tsv' some='select((.body // "") != "")'
-  gh api --paginate "repos/$slug/issues/$1/comments?per_page=100" \
-    --jq ".[] | $TRUSTED | $some | [.created_at, .user.login, \"-\", $row" || return 1
+  issue_comments "$1" || return 1
   gh api --paginate "repos/$slug/pulls/$1/reviews?per_page=100" \
     --jq ".[] | $TRUSTED | $some | select(.submitted_at) | [.submitted_at, .user.login, \"-\", $row" || return 1
   gh api --paginate "repos/$slug/pulls/$1/comments?per_page=100" \
     --jq ".[] | $TRUSTED | $some | [.created_at, .user.login, \"\(.path):\(.line // .original_line // \"file\")\", $row"
 }
+open_issues() {
+  gh api --paginate "repos/$slug/issues?state=open&per_page=100" \
+    --jq ".[] | select(.pull_request == null) | $TRUSTED | \"#\(.number) \(.title) [\(.labels | map(.name) | join(\", \"))]\""
+}
+open_pr() {
+  gh pr list -R "$slug" --head "sotai/$1" --state open --json number,isCrossRepository \
+    --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty'
+}
+pr_text() {
+  gh pr view "$1" -R "$slug" --json number,title,state,isDraft,headRefName,body \
+    --jq '"# Pull request \(.number) (\(.state | ascii_downcase)\(if .isDraft then ", draft" else "" end), branch \(.headRefName)): \(.title)\n\n\(.body)"'
+}
 
+comment_file() { gh api "repos/$slug/issues/$1/comments" -F "body=@$2" --silent; }
+comment_pr() { comment_file "$1" "$2"; }
+create_issue() { gh issue create -R "$slug" --label construction --title "$1" --body-file "$2"; }
+create_pr() { gh pr create -R "$slug" --base "$default_branch" --head "$1" --title "$2" --body-file "$3"; }
+update_pr() { gh api -X PATCH "repos/$slug/pulls/$1" -f "title=$2" -F "body=@$3" --silent; }
+draft_pr() { gh pr ready "$1" -R "$slug" --undo >/dev/null; }
+ready_pr_again() { gh pr ready "$1" -R "$slug" >/dev/null; }
+pr_checks() { gh pr checks "$1" -R "$slug" --watch; }
 comment_issue() { gh issue comment "$1" -R "$slug" --body "$2" >/dev/null; }
 close_issue() { gh issue close "$1" -R "$slug" --comment "$2" >/dev/null; }
 remove_approve() { gh issue edit "$1" -R "$slug" --remove-label approve >/dev/null; }

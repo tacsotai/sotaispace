@@ -132,14 +132,10 @@ collect_comments() {
   rows="$(pr_comments "$1")" || return 1
   while IFS='	' read -r when who place text; do
     [ -n "$text" ] || continue
-    text="$(printf '%s' "$text" | base64 --decode | tr -d '\r')"
-    [ "$place" = - ] && place="" || place=", on $place"
-    entry="### $who, $when$place
-
-$text
+    entry="$(comment_text "$when" "$who" "$place" "$text")
 
 "
-    case "$text" in
+    case "$entry" in
       *"$ANSWER"*) old="$old$new$entry"; new="" ;;
       *) new="$new$entry" ;;
     esac

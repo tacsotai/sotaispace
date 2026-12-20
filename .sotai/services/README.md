@@ -26,6 +26,17 @@ sotaispace needs a service with issues, labels, comments, and pull requests. To 
 | `change_request <number>` | Print when `approve` was last added to the issue, if that was after the pull request that `ready_pr` prints was opened. Otherwise print nothing. `newer_approval` in [services.sh](../bin/services.sh) compares the times |
 | `pr_comments_with <number> <text>` | Print the IDs of trusted comments that contain the text on a pull request, given by its own number |
 | `pr_comments <number>` | Print everything trusted authors wrote on a pull request, given by its own number: reviews, the conversation, and comments on lines. One line for each, in any order, with tabs between the time, the author, the place (`<file>:<line>`, or `-`), and the text in base64 |
+| `issue_comments <number>` | The same for an issue. The place is always `-` |
+| `open_issues` | Print the trusted open issues, one on each line: `#<number> <title> [<labels>]` |
+| `open_pr <number>` | Print the number of the open pull request from `sotai/<number>`, also when it is a draft |
+| `pr_text <number>` | Print the number, state, branch, title, and description of a pull request, to read |
+| `comment_file <number> <file>` | Comment on an issue with the text in the file |
+| `comment_pr <number> <file>` | The same on a pull request |
+| `create_issue <title> <file>` | Create an issue labeled `construction`, and print its URL |
+| `create_pr <branch> <title> <file>` | Open a pull request to the default branch, and print its URL |
+| `update_pr <number> <title> <file>` | Change the title and the description of a pull request |
+| `draft_pr <number>`, `ready_pr_again <number>` | Turn a pull request into a draft, or mark it ready |
+| `pr_checks <number>` | Wait for the checks of a pull request, and print their results. Fail when one failed |
 | `comment_issue <number> <text>` | Comment on an issue |
 | `close_issue <number> <text>` | Comment on an issue and close it |
 | `remove_approve <number>` | Remove the label `approve` |
