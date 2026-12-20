@@ -6,7 +6,7 @@ sotaispace needs a service with issues, labels, comments, and pull requests. To 
 
 `<name>.guard` is optional. It lists the commands that only the developer may use, such as merging. See [hooks](../hooks/README.md).
 
-`<name>.sh` is for `run.sh` and `add.sh`. It is loaded for each project, with `host` and `slug` (`owner/repo`) set, and defines these functions. They print plain lines, and fail when the service cannot be reached. "Trusted" means written by somebody who can push to the repository.
+`<name>.sh` is for `run.sh`, `add.sh`, and [hub.sh](../bin/hub.sh), the commands the agent uses. It is loaded for each project, with `host` and `slug` (`owner/repo`) set, and defines these functions. They print plain lines, and fail when the service cannot be reached. "Trusted" means written by somebody who can push to the repository.
 
 | Function | What it does |
 |---|---|

@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Simple commands for the Git service, the same for each one, so that a small model
+# does not have to remember gh or glab. run.sh puts the list for the phase into the
+# prompt. Merging and approving are left out on purpose: only the developer does that.
+#   hub.sh help [inception|construction|operation]
+set -uo pipefail
+SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
+WORKSPACE="$(dirname "$SOTAI")"
+me="$SOTAI/bin/hub.sh"
+fail() { echo "ERROR: $*" >&2; exit 1; }
+
+help() {
+  echo "$me issue <number>                  read an issue and all its comments"
+  echo "$me issues                          list the open issues"
+  echo "$me pr <number>                     read a pull request, its reviews, and all its comments"
+  echo "Add the folder of another project to read there, such as: $me issue 3 other-project"
+  case "${1:-all}" in inception|all)
+    echo "$me create-issue \"<title>\" <file>   check the text in the file, and create a construction issue from it"
+    echo "$me end-inception <number> <file>   post the closing comment on the inception issue" ;;
+  esac
+  case "${1:-all}" in construction|all)
+    echo "$me open-pr \"<title>\" <file>        open the pull request of your branch, or update its title and description"
+    echo "$me answer <file>                   answer the developer on the pull request of your branch"
+    echo "$me checks                          wait for the checks of that pull request"
+    echo "$me draft                           turn that pull request into a draft"
+    echo "$me ready                           mark it ready" ;;
+  esac
+  case "${1:-all}" in inception|construction|all)
+    echo "$me comment <number> <file>         comment on an issue" ;;
+  esac
+  echo "<file> is a file you wrote before, with the text in Markdown. Never put the text itself on the command line."
+}
+
+# number <text>: accept 3 and #3
+number() {
+  local n="${1#\#}"
+  case "$n" in ''|*[!0-9]*) fail "\"$1\" is not a number. Use: $usage" ;; esac
+  echo "$n"
+}
+text_file() { [ -f "$1" ] && [ -s "$1" ] || fail "there is no text in the file \"$1\". Write it first. Use: $usage"; }
+need() { [ "$1" -ge "$2" ] && [ "$1" -le "$3" ] || fail "wrong number of arguments. Use: $usage"; }
+
+# connect [project folder]: load the service of that project, or of this session's
+connect() {
+  dir="${SOTAI_DIR:-$PWD}"
+  [ -z "${1:-}" ] || dir="$WORKSPACE/$(basename "$1")"
+  [ -e "$dir/.git" ] || fail "there is no project in $dir."
+  # shellcheck source=settings.sh
+  source "$SOTAI/bin/settings.sh"
+  find_remote "$dir" || fail "$dir is not on a known Git service."
+  use_service && service_open || fail "could not reach $host/$slug. Try again later."
+}
+
+# with_line <file> <line>: the file's path, or a copy that also has the line
+with_line() {
+  if grep -qF -- "$2" "$1"; then echo "$1"; return; fi
+  { cat "$1"; printf '\n\n%s\n' "$2"; } > "$tmp/text" && echo "$tmp/text"
+}
+
+show_comments() {
+  local when who place text
+  echo
+  if [ -z "$1" ]; then echo "## Comments: none"; return; fi
+  echo "## Comments, oldest first"; echo
+  while IFS='	' read -r when who place text; do
+    comment_text "$when" "$who" "$place" "$text"; echo
+  done <<< "$(printf '%s\n' "$1" | sort)"
+}
+
+# my_pr: the number of the open pull request of this session's branch
+my_pr() {
+  local n
+  n="$(open_pr "$id")" || fail "could not look for the pull request. Try again later."
+  [ -n "$n" ] || fail "$branch has no open pull request yet. Open one: $me open-pr \"<title>\" <file>"
+  echo "$n"
+}
+
+command="${1:-help}"; [ $# -gt 0 ] && shift
+usage="$(help | grep -F -- "$me $command " | sed 's/   .*//')"
+tmp="$(mktemp -d)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+case "$command" in
+  open-pr|answer|checks|draft|ready)
+    branch="${SOTAI_BRANCH:-$(git symbolic-ref --short -q HEAD)}"
+    case "$branch" in sotai/*) id="${branch#sotai/}" ;; *) fail "this works only for the branch sotai/<issue number>." ;; esac ;;
+esac
+
+case "$command" in
+  help) help "$@" ;;
+  issue)
+    need $# 1 2; n="$(number "$1")" || exit 1; connect "${2:-}"
+    title="$(issue_title "$n" 2>/dev/null)" && [ -n "$title" ] || fail "could not read issue #$n of $slug. Does it exist? Do not guess what it says."
+    body="$(issue_body "$n")" && state="$(issue_state "$n")" && rows="$(issue_comments "$n")" \
+      || fail "could not read all of issue #$n. This does not mean that there is nothing. Try again."
+    printf '# Issue #%s of %s (%s): %s\n\n%s\n' "$n" "$slug" "$state" "$title" "$body"
+    show_comments "$rows" ;;
+  issues)
+    need $# 0 1; connect "${1:-}"
+    rows="$(open_issues)" || fail "could not read the issues of $slug. This does not mean that there are none. Try again."
+    echo "${rows:-There are no open issues in $slug.}" ;;
+  pr)
+    need $# 1 2; n="$(number "$1")" || exit 1; connect "${2:-}"
+    text="$(pr_text "$n" 2>/dev/null)" && [ -n "$text" ] || fail "could not read pull request $n of $slug. Does it exist? Do not guess what it says."
+    rows="$(pr_comments "$n")" || fail "could not read the comments of pull request $n. This does not mean that there are none. Try again."
+    printf '%s\n' "$text"
+    show_comments "$rows" ;;
+  comment)
+    need $# 2 2; n="$(number "$1")" || exit 1; text_file "$2"; connect
+    comment_file "$n" "$2" || fail "could not comment on issue #$n."
+    echo "Commented on issue #$n." ;;
+  create-issue)
+    need $# 2 2; text_file "$2"; connect
+    bash "$SOTAI/bin/check.sh" draft "$2" || fail "the issue was not created. Fix every line that starts with error, then run this again."
+    create_issue "$1" "$2" || fail "could not create the issue. Look with \"$me issues\" whether it exists before you try again." ;;
+  end-inception)
+    need $# 2 2; n="$(number "$1")" || exit 1; text_file "$2"; connect
+    comment_file "$n" "$(with_line "$2" '<!-- sotai:inception -->')" || fail "could not comment on issue #$n."
+    echo "Posted the closing comment on issue #$n." ;;
+  open-pr)
+    need $# 2 2; text_file "$2"; connect
+    pushed="$(git -C "$dir" ls-remote origin "refs/heads/$branch" | cut -f 1)"
+    [ -n "$pushed" ] && [ "$pushed" = "$(git -C "$dir" rev-parse -q --verify "refs/heads/$branch")" ] \
+      || fail "the commits of $branch are not pushed yet. First run: git push origin $branch"
+    file="$(with_line "$2" "Closes #$id")"
+    n="$(open_pr "$id")" || fail "could not look for the pull request. Try again later."
+    if [ -n "$n" ]; then update_pr "$n" "$1" "$file" || fail "could not update pull request $n."; echo "Updated pull request $n."
+    else create_pr "$branch" "$1" "$file" || fail "could not open the pull request."; fi ;;
+  answer)
+    need $# 1 1; text_file "$1"; connect; n="$(my_pr)" || exit 1
+    comment_pr "$n" "$(with_line "$1" '<!-- sotai:answer -->')" || fail "could not comment on pull request $n."
+    echo "Answered on pull request $n." ;;
+  checks) need $# 0 0; connect; n="$(my_pr)" || exit 1; pr_checks "$n" ;;
+  draft|ready)
+    need $# 0 0; connect; n="$(my_pr)" || exit 1
+    if [ "$command" = draft ]; then draft_pr "$n"; else ready_pr_again "$n"; fi || fail "could not change pull request $n."
+    echo "Pull request $n: $command." ;;
+  *) echo "ERROR: there is no command \"$command\". These exist:" >&2; help >&2; exit 1 ;;
+esac
