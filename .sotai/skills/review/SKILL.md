@@ -27,6 +27,7 @@ You did not make this work. Judge the result, not the effort, and look for what 
 Read the whole diff against the default branch.
 
 - Does it meet every "Done when", and nothing beyond the issue?
+- Does every function, option, and version it uses exist in the current documentation?
 - What input or state makes it fail? Check errors, empty and missing values, limits, two at the same time, and stopping halfway.
 - Do the callers of what changed still work? Does existing data survive?
 - Does it meet the [security baseline](../security-baseline/SKILL.md)?
