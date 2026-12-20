@@ -48,6 +48,16 @@ change_request() {
 }
 # On GitHub, the comments on a pull request are those of the issue with its number.
 pr_comments_with() { comments_with "$1" "$2"; }
+# Reviews, the conversation, and the comments on lines are three separate lists.
+pr_comments() {
+  local row='(.body | @base64)] | @tsv' some='select((.body // "") != "")'
+  gh api --paginate "repos/$slug/issues/$1/comments?per_page=100" \
+    --jq ".[] | $TRUSTED | $some | [.created_at, .user.login, \"-\", $row" || return 1
+  gh api --paginate "repos/$slug/pulls/$1/reviews?per_page=100" \
+    --jq ".[] | $TRUSTED | $some | select(.submitted_at) | [.submitted_at, .user.login, \"-\", $row" || return 1
+  gh api --paginate "repos/$slug/pulls/$1/comments?per_page=100" \
+    --jq ".[] | $TRUSTED | $some | [.created_at, .user.login, \"\(.path):\(.line // .original_line // \"file\")\", $row"
+}
 
 comment_issue() { gh issue comment "$1" -R "$slug" --body "$2" >/dev/null; }
 close_issue() { gh issue close "$1" -R "$slug" --comment "$2" >/dev/null; }
