@@ -10,6 +10,7 @@ Look at `plan.md` in the work folder:
 
 - Announcing what you will do is not doing it. Use the tools before you stop.
 - A plan someone else started is yours now. Check it against the facts, and continue it.
+- In inception, make each issue a step of its own, with its draft, the check, and the creation. A later session does not see what you read, so keep the exact words of your sources in the work folder.
 - When a step is too large, replace it with smaller ones.
 - Between steps, stay on the branch you work on. Return to the default branch only in the last step.
 - Write `status` only when the phase is done, or when you are blocked or stuck.
