@@ -21,6 +21,7 @@ help() {
   case "${1:-all}" in construction|all)
     echo "$me open-pr \"<title>\" <file>        open the pull request of your branch, or update its title and description"
     echo "$me answer <file>                   answer the developer on the pull request of your branch"
+    echo "$me finish <file>                   say that all work is done. The file holds one plain sentence for the developer"
     echo "$me checks                          wait for the checks of that pull request"
     echo "$me draft                           turn that pull request into a draft"
     echo "$me ready                           mark it ready" ;;
@@ -81,7 +82,7 @@ tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
 case "$command" in
-  open-pr|answer|checks|draft|ready)
+  open-pr|answer|finish|checks|draft|ready)
     branch="${SOTAI_BRANCH:-$(git symbolic-ref --short -q HEAD)}"
     case "$branch" in sotai/*) id="${branch#sotai/}" ;; *) fail "this works only for the branch sotai/<issue number>." ;; esac ;;
 esac
@@ -128,8 +129,28 @@ case "$command" in
     else create_pr "$branch" "$1" "$file" || fail "could not open the pull request."; fi ;;
   answer)
     need $# 1 1; text_file "$1"; connect; n="$(my_pr)" || exit 1
+    left="$(left_behind "$dir" "$id")"
+    [ -z "$left" ] || fail "nothing was posted. Do this first, then run this again: $left"
     comment_pr "$n" "$(with_line "$1" '<!-- sotai:answer -->')" || fail "could not comment on pull request $n."
     echo "Answered on pull request $n." ;;
+  finish)
+    need $# 1 1; text_file "$1"; connect; n="$(my_pr)" || exit 1
+    work="${SOTAI_WORK:-}"; [ -d "$work" ] || fail "there is no work folder. This works only in a session of sotaispace."
+    left="$(left_behind "$dir" "$id")"
+    if [ -s "$work/change" ]; then
+      answered "$work" "$id"
+      case $? in
+        1) left="$left
+You have not answered the developer on the pull request. Run: $me answer <file>" ;;
+        2) fail "could not read the pull request. Try again later." ;;
+      esac
+    fi
+    url="$(ready_pr "$id")" || fail "could not read the pull request. Try again later."
+    [ -n "$url" ] || left="$left
+The pull request is a draft. Run: $me ready"
+    [ -z "$left" ] || fail "the work is not finished yet. Do this, then run this again: $left"
+    cp "$1" "$work/report.md" && echo done > "$work/status" || fail "could not write to $work."
+    echo "Finished. Stop now." ;;
   checks) need $# 0 0; connect; n="$(my_pr)" || exit 1; pr_checks "$n" ;;
   draft|ready)
     need $# 0 0; connect; n="$(my_pr)" || exit 1

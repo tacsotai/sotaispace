@@ -171,10 +171,20 @@ start_change() {
 
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
-  local prompt asked
+  local prompt asked open=""
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
-  [ "$mode" = step ] && prompt="$prompt
+  # The pull request of a first round is open, but the agent did not say it is done.
+  # With all rules again, a small model starts over and reads around for a long time.
+  [ "$1" = construction ] && [ ! -s "$work/change" ] && open="$(ready_pr "$id" | head -n 1)"
+  if [ -n "$open" ]; then
+    prompt="The pull request for this issue is open: $open
+An earlier session did the work, but did not say that it is finished. Only that is left for you.
+Look at $work/plan.md. If a step in it is not done, read $SOTAI/AGENTS.md and $SOTAI/construction.md, and do that step. Otherwise do not read the rules and do not start over: write one plain sentence for the developer to $work/summary.md, and run:
+$SOTAI/bin/hub.sh finish $work/summary.md
+It tells you if something is still missing."
+  elif [ "$mode" = step ]; then prompt="$prompt
 Work one step at a time, as $SOTAI/steps.md describes. Do one step in this session, then stop."
+  fi
   [ "$1" = inception ] && [ -s "$work/check.txt" ] && prompt="$prompt
 The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
   if [ "$1" = construction ] && [ -s "$work/change" ]; then
@@ -190,7 +200,7 @@ COMMENTS>>>
 The developer approved this issue again to have its pull request changed: $(sed -n 2p "$work/change")
 This is everything the developer wrote there since your last answer, so do not search for comments. $asked
 Do what it asks. The plan must cover each point. Work from before that, in plan.old.md and agent.log, does not answer them.
-When everything is pushed, answer on the pull request with the command answer."
+When everything is pushed, answer on the pull request with the command answer. That ends the work."
   fi
   prompt="$prompt
 
@@ -244,16 +254,28 @@ check_inception() {
 # there is neither, correct the report, which says the work is done.
 # Fails with 2 when the Git service does not answer.
 changed() {
-  local url head answers
+  local url head
   [ -s "$work/change" ] || return 0
   url="$(sed -n 2p "$work/change")"; head="$(sed -n 3p "$work/change")"
   git -C "$dir" fetch -q || return 2
   [ -n "$(git -C "$dir" rev-list --no-merges "$head..refs/remotes/origin/sotai/$1" "^refs/remotes/origin/$default_branch")" ] && return 0
-  answers="$(pr_comments_with "${url##*/}" "$ANSWER")" || return 2
-  [ -n "$(printf '%s\n' "$answers" | grep -vxF -f "$work/change")" ] && return 0
+  answered "$work" "$1"
+  case $? in 0) return 0 ;; 2) return 2 ;; esac
   log "$slug: the agent says #$1 is done, but nothing changed on $url"
   echo "The agent said it was done, but the pull request has no new commit and no answer to your comments." > "$work/report.md"
   return 1
+}
+
+# answered_and_pushed <number>: small models forget to write status. After a request
+# for a change, the answer is the last thing to do, so it ends the work without it.
+# Fails with 2 when the Git service does not answer.
+answered_and_pushed() {
+  [ -s "$work/change" ] || return 1
+  [ -z "$(left_behind "$dir" "$1")" ] || return 1
+  answered "$work" "$1" || return
+  [ -n "$(ready_pr "$1")" ] || return 1
+  [ -s "$work/report.md" ] || echo "The agent answered your comments on the pull request." > "$work/report.md"
+  log "$slug: #$1 is answered and pushed, so it is done"
 }
 
 # finished <phase> <id> <status>: check the result itself, not only what the model says.
@@ -261,7 +283,8 @@ changed() {
 finished() {
   case "$1" in
     inception) inception_done "$2" && check_inception "$2" ;;
-    construction) [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] && changed "$2" ;;
+    construction) if [ -z "$3" ]; then answered_and_pushed "$2"; return; fi
+      [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] && changed "$2" ;;
     operation) [ "$3" = done ] && [ -s "$work/report.md" ] ;;
   esac
 }
@@ -319,8 +342,14 @@ run_task() {
       [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
       # A whole model gets one more session to fix what the check found.
       [ "$mode" = whole ] && [ "$phase" = inception ] && [ -s "$work/check.txt" ] && steps=2
-      # The same when it says a change is done that is not there.
-      [ "$mode" = whole ] && [ "$phase" = construction ] && [ "$status" = done ] && [ -s "$work/change" ] && steps=2
+      # The same when it says a change is done that is not there, or forgets to say
+      # that its pull request is finished.
+      if [ "$mode" = whole ] && [ "$phase" = construction ]; then
+        case "$status" in
+          done) [ -s "$work/change" ] && steps=2 ;;
+          '') [ -n "$(ready_pr "$id")" ] && steps=2 ;;
+        esac
+      fi
       [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
       [ "$status" = stuck ] && break
       if [ "$rc" != 0 ]; then
@@ -407,12 +436,17 @@ run_inception() {
 }
 
 run_construction() {
+  local open
   run_task construction "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ]; then
     unapprove "$1"
     notify "$slug #$1: the pull request is ready to review. $(summary) $(ready_pr "$1")"
   else
+    if [ "$result" = exhausted ] && [ ! -s "$work/report.md" ]; then
+      open="$(ready_pr "$1" | head -n 1)"
+      [ -z "$open" ] || echo "The pull request is open, but the agent did not confirm that it is finished. Check it with care: $open" > "$work/report.md"
+    fi
     unfinished "$1"
   fi
 }
