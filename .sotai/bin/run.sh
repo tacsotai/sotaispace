@@ -199,12 +199,29 @@ check_inception() {
   return "$rc"
 }
 
+# changed <number>: after a request for a change, is there a new commit on the pull
+# request, or a new answer? Merging the default branch into it is not a change. If
+# there is neither, correct the report, which says the work is done.
+# Fails with 2 when the Git service does not answer.
+changed() {
+  local url head answers
+  [ -s "$work/change" ] || return 0
+  url="$(sed -n 2p "$work/change")"; head="$(sed -n 3p "$work/change")"
+  git -C "$dir" fetch -q || return 2
+  [ -n "$(git -C "$dir" rev-list --no-merges "$head..refs/remotes/origin/sotai/$1" "^refs/remotes/origin/$default_branch")" ] && return 0
+  answers="$(pr_comments_with "${url##*/}" "$ANSWER")" || return 2
+  [ -n "$(printf '%s\n' "$answers" | grep -vxF -f "$work/change")" ] && return 0
+  log "$slug: the agent says #$1 is done, but nothing changed on $url"
+  echo "The agent said it was done, but the pull request has no new commit and no answer to your comments." > "$work/report.md"
+  return 1
+}
+
 # finished <phase> <id> <status>: check the result itself, not only what the model says.
 # Fails with 2 when that is not possible now.
 finished() {
   case "$1" in
     inception) inception_done "$2" && check_inception "$2" ;;
-    construction) [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] ;;
+    construction) [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] && changed "$2" ;;
     operation) [ "$3" = done ] && [ -s "$work/report.md" ] ;;
   esac
 }
@@ -259,9 +276,11 @@ run_task() {
       status="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
       finished "$phase" "$id" "$status"; ended=$?
       [ "$ended" = 0 ] && { result=done; rm -f "$work/stuck"; return; }
-      [ "$phase" = inception ] && [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
+      [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
       # A whole model gets one more session to fix what the check found.
       [ "$mode" = whole ] && [ "$phase" = inception ] && [ -s "$work/check.txt" ] && steps=2
+      # The same when it says a change is done that is not there.
+      [ "$mode" = whole ] && [ "$phase" = construction ] && [ "$status" = done ] && [ -s "$work/change" ] && steps=2
       [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
       [ "$status" = stuck ] && break
       if [ "$rc" != 0 ]; then
