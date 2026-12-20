@@ -185,7 +185,7 @@ Labels are the only commands.
 
 - sotaispace works on an issue only when it is labeled `approve` and was opened by an owner, member, or collaborator of the repository.
 - Construction work arrives as a pull request. Merge it, and its issue closes.
-- To have a pull request changed, comment on it and label its issue `approve` again.
+- To have a pull request changed, comment on it and label its issue `approve` again. If the agent says it is done without a new commit or an answer on the pull request, sotaispace does not believe it, and the issue comes back to you.
 - A correction that will hold next time goes into the project's `AGENTS.md`, in the same pull request, so you do not have to repeat it.
 - sotaispace removes `approve` from a construction issue when its pull request is ready, and from any issue it cannot finish. In that case it comments on what it needs. Answer, and label the issue `approve` again.
 - A construction issue that depends on others waits until they are closed, and keeps its `approve` label.
