@@ -48,6 +48,25 @@ newer_approval() {
   return 0
 }
 
+# answered <work folder> <number>: after a request for a change, is there an answer of
+# the agent that was not there before? start_change in run.sh writes the file change.
+# Fails with 2 when the Git service does not answer.
+answered() {
+  local url answers
+  url="$(sed -n 2p "$1/change")"
+  answers="$(pr_comments_with "${url##*/}" '<!-- sotai:answer -->')" || return 2
+  [ -n "$(printf '%s\n' "$answers" | grep -vxF -f "$1/change")" ]
+}
+
+# left_behind <project folder> <number>: say what is not committed or not pushed yet
+left_behind() {
+  local here
+  [ -z "$(git -C "$1" status --porcelain)" ] || echo "There are changes that are not committed. Commit them, or remove files that do not belong to the work."
+  here="$(git -C "$1" rev-parse -q --verify "refs/heads/sotai/$2")" || return 0
+  [ "$here" = "$(git -C "$1" ls-remote origin "refs/heads/sotai/$2" | cut -f 1)" ] \
+    || echo "There are commits that are not pushed. Run: git push origin sotai/$2"
+}
+
 # comment_text <time> <author> <place> <text in base64>: one line of pr_comments or
 # issue_comments, to read
 comment_text() {

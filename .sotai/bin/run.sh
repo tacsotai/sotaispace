@@ -244,16 +244,28 @@ check_inception() {
 # there is neither, correct the report, which says the work is done.
 # Fails with 2 when the Git service does not answer.
 changed() {
-  local url head answers
+  local url head
   [ -s "$work/change" ] || return 0
   url="$(sed -n 2p "$work/change")"; head="$(sed -n 3p "$work/change")"
   git -C "$dir" fetch -q || return 2
   [ -n "$(git -C "$dir" rev-list --no-merges "$head..refs/remotes/origin/sotai/$1" "^refs/remotes/origin/$default_branch")" ] && return 0
-  answers="$(pr_comments_with "${url##*/}" "$ANSWER")" || return 2
-  [ -n "$(printf '%s\n' "$answers" | grep -vxF -f "$work/change")" ] && return 0
+  answered "$work" "$1"
+  case $? in 0) return 0 ;; 2) return 2 ;; esac
   log "$slug: the agent says #$1 is done, but nothing changed on $url"
   echo "The agent said it was done, but the pull request has no new commit and no answer to your comments." > "$work/report.md"
   return 1
+}
+
+# answered_and_pushed <number>: small models forget to write status. After a request
+# for a change, the answer is the last thing to do, so it ends the work without it.
+# Fails with 2 when the Git service does not answer.
+answered_and_pushed() {
+  [ -s "$work/change" ] || return 1
+  [ -z "$(left_behind "$dir" "$1")" ] || return 1
+  answered "$work" "$1" || return
+  [ -n "$(ready_pr "$1")" ] || return 1
+  [ -s "$work/report.md" ] || echo "The agent answered your comments on the pull request." > "$work/report.md"
+  log "$slug: #$1 is answered and pushed, so it is done"
 }
 
 # finished <phase> <id> <status>: check the result itself, not only what the model says.
@@ -261,7 +273,8 @@ changed() {
 finished() {
   case "$1" in
     inception) inception_done "$2" && check_inception "$2" ;;
-    construction) [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] && changed "$2" ;;
+    construction) if [ -z "$3" ]; then answered_and_pushed "$2"; return; fi
+      [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] && changed "$2" ;;
     operation) [ "$3" = done ] && [ -s "$work/report.md" ] ;;
   esac
 }
