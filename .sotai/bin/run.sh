@@ -89,11 +89,12 @@ inception_done() {
   [ -n "$out" ]
 }
 
-# waiting_for <number>: open issues named in its "Depends on:" line
+# waiting_for <number>: open issues named in its "Depends on:" line, also when the
+# line is bold: overlooking one would start the work too early
 waiting_for() {
   local deps dep state
   deps="$(issue_body "$1")" || return 1
-  deps="$(echo "$deps" | grep -i '^Depends on:' | grep -oE '#[0-9]+' | tr -d '#')"
+  deps="$(echo "$deps" | grep -iE '^[^[:alnum:]]*Depends on[^[:alnum:]]*:' | grep -oE '#[0-9]+' | tr -d '#')"
   for dep in $deps; do
     state="$(issue_state "$dep")" || return 1
     [ "$state" = closed ] || printf '#%s ' "$dep"
