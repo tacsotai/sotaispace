@@ -56,7 +56,7 @@ Open a pull request from the branch to the default branch, or update the one tha
 
 If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer on the pull request: for each request, what you changed, or why you did not. Use the command `answer`.
 
-Do not merge it, and do not close the issue. Return to the default branch, and leave the working tree clean.
+Do not merge it, and do not close the issue. Return to the default branch, and leave the working tree clean. Then use the command `finish`: it says what is missing, or ends the phase by writing `status` and `report.md` for you.
 
 ## If you cannot finish
 

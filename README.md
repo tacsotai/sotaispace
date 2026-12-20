@@ -143,7 +143,7 @@ sotaispace takes a new commit or a change in the checklist as progress. That mis
 1. Start with `log`. It changes nothing, and writes each verdict next to what the commits and the checklist say: `.sotai/work/<project>/construction-<number>/judge.log`.
 2. When the verdicts match what really happened, switch to `act`. Work that goes nowhere is then handed over sooner.
 
-The judge never decides that work is finished. For that, sotaispace checks that the pull request or the closing comment exists.
+The judge never decides that work is finished. For that, sotaispace checks that the pull request or the closing comment exists. After a request for a change, it also checks that everything is pushed and that the agent answered; then the work is done, even when the agent forgets to say so.
 
 ### Lending a machine
 
