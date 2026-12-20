@@ -28,6 +28,12 @@ linked_states() {
       | select((.description // "") | test("(^|\\n)Inception: #" + $n + "([^0-9]|$)"))
       | if .state == "opened" then "open" else .state end'
 }
+linked_issues() {
+  api "/issues?state=opened&labels=construction&per_page=100" --paginate \
+    | jq -r --argjson t "$trusted" --arg n "$1" '.[] | select(.author.id | IN($t[]))
+      | select((.description // "") | test("(^|\\n)Inception: #" + $n + "([^0-9]|$)")) | .iid'
+}
+issue_title() { api "/issues/$1" | jq -r '.title // empty'; }
 issue_body() { api "/issues/$1" | jq -r '.description // ""'; }
 issue_state() { api "/issues/$1" | jq -r 'if .state == "opened" then "open" else .state end'; }
 comments_with() {

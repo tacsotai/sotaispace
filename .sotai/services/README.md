@@ -17,6 +17,8 @@ sotaispace needs a service with issues, labels, comments, and pull requests. To 
 | `issue_url <number>` | Print the URL of an issue |
 | `approved_issues <label>` | Print the numbers of trusted open issues with `approve` and this label |
 | `linked_states <number>` | Print `open` or `closed` for each trusted construction issue with the line `Inception: #<number>` |
+| `linked_issues <number>` | Print the numbers of the trusted open construction issues with the line `Inception: #<number>` |
+| `issue_title <number>` | Print the title of an issue |
 | `issue_body <number>` | Print the text of an issue |
 | `issue_state <number>` | Print `open` or `closed` |
 | `comments_with <number> <text>` | Print the IDs of trusted comments that contain the text |
