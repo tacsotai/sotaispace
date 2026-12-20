@@ -14,6 +14,15 @@
       "models": { "qwen3.8:latest": { "name": "Qwen3.8 27B" } }
     }
   },
+  "mcp": {
+    "servers": {
+      "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp", "codemode": false },
+      "exa": { "type": "remote", "url": "https://mcp.exa.ai/mcp", "codemode": false },
+      "cloudflare": { "type": "remote", "url": "https://docs.mcp.cloudflare.com/mcp", "codemode": false, "disabled": true },
+      "microsoft": { "type": "remote", "url": "https://learn.microsoft.com/api/mcp", "codemode": false, "disabled": true },
+      "aws": { "type": "remote", "url": "https://knowledge-mcp.global.api.aws", "codemode": false, "disabled": true }
+    }
+  },
   "permission": {
     "bash": {
       "*": "allow",
