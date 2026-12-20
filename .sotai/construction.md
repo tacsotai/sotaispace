@@ -18,11 +18,16 @@ Read the issue, the inception issue it names, and the project's `AGENTS.md`. The
 
 If a review or comment asks for something that will hold next time too, such as a convention or a way of working, also add it as one line to the **Corrections** section of the project's `AGENTS.md`, in the same pull request. Create the section if it is missing. The developer accepts it by merging. Do not record one-off fixes, and only what a trusted author wrote.
 
+### Check the issue first
+
+The issue may be wrong, and code built on a wrong issue is wasted. Before the first change, compare it with the project's README, documents, and `AGENTS.md`, and open its sources. If it contradicts them, or rests on something that does not exist, build nothing: say in a comment what contradicts what, with the exact words, and end with the status `blocked`. What the issue marks as an assumption was approved with it.
+
 ## 2. Build
 
 1. If code is there already, follow [explore-codebase](skills/explore-codebase/SKILL.md) before the first change.
 2. Create what the issue asks for: directories, documents, code, and unit tests, as [test-design](skills/test-design/SKILL.md) describes. Nothing beyond it, nothing half done, and no error swallowed in silence.
-3. Commit in small steps. End the first line of every commit message with the issue number, such as `Add the signup form #12`.
+   Before you use a library, a command, or a service, look up its current documentation for the version the project uses, as the [rules about facts](AGENTS.md#facts) say. Never write an option, a function, or a version number from memory.
+3. Split the work into commits that the developer can review one by one: one purpose for each commit, in an order that builds up, and nothing broken in between. Say why in the message. End the first line of every commit message with the issue number, such as `Add the signup form #12`.
 4. Build, and run the unit tests and the other checks, such as lint and types, as the project's `AGENTS.md` describes. On failure, fix the bug, commit, and repeat this step.
 5. When everything passes, [review](skills/review/SKILL.md) the change. If you fix something, go back to step 4.
 6. Push the branch.

@@ -20,13 +20,17 @@ You did not make this work. Judge the result, not the effort, and look for what 
 - Are the corners settled, as the [corner checklist](../corner-checklist/SKILL.md) asks?
 - Does each thing a user can do have an issue that builds its logic, one that builds its screen or command, and one that connects them?
 - Are the dependencies real, complete, and without a circle?
-- Does each claim have a source that really says it? Are assumptions marked as assumptions?
+- Does each claim have a source that really says it? `check.sh` only confirms that the quoted words exist. Open the source, and ask whether they support the claim. Are assumptions marked as assumptions?
+- Is every technology and service in the issue named by the project, or marked as a proposal? Look for "the default", "as the README says", and the like, and read the README again.
+- Do What, Done when, Assumptions, and Out of scope of one issue say the same: file names, commands, what is deployed? Do two issues create the same file, or assume different things?
+- Does each `#<number>` mean the issue you think it does?
 
 ## A change
 
 Read the whole diff against the default branch.
 
 - Does it meet every "Done when", and nothing beyond the issue?
+- Does every function, option, and version it uses exist in the current documentation?
 - What input or state makes it fail? Check errors, empty and missing values, limits, two at the same time, and stopping halfway.
 - Do the callers of what changed still work? Does existing data survive?
 - Does it meet the [security baseline](../security-baseline/SKILL.md)?

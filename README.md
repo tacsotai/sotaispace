@@ -114,6 +114,24 @@ OPERATION_MODELS="machine1"
 
 For local models, start from [.sotai/templates/opencode.json](.sotai/templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions.
 
+### Looking up facts
+
+Models, small ones above all, state things that are not true: a service the README never chose, an option that does not exist. sotaispace works against that in two ways.
+
+**MCP servers** give the agent current documentation. Local models get them from [.sotai/templates/opencode.json](.sotai/templates/opencode.json), written for OpenCode 2, and Claude Code from [.sotai/mcp.json](.sotai/mcp.json):
+
+| Server | What it looks up | In the template |
+|---|---|---|
+| [Context7](https://context7.com/) | Libraries and frameworks | on |
+| [Exa](https://exa.ai/) | The web | on |
+| [Cloudflare](https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/), [Microsoft Learn](https://learn.microsoft.com/training/support/mcp), [AWS](https://awslabs.github.io/mcp/servers/aws-knowledge-mcp-server) | Their own documentation | off |
+
+- They work without an account, within limits. Turn on only those your projects need, by removing `"disabled": true`: each one takes up context.
+- `opencode mcp list` shows whether they are connected.
+- Searches go to these companies. The agent is told to keep private code and names out of them, but nothing enforces that. Remove the servers if that is not acceptable.
+
+**A check** compares every construction issue with the facts before the inception phase can end. Each claim needs a source with its exact words, and `.sotai/bin/check.sh` opens the file or the page and looks for them. It also checks the dependencies and the issue numbers. An error goes back to the agent. What the check cannot decide, such as a product your project does not name, is listed in a comment on the inception issue: read it before you approve. The check confirms that a source says the words, not that the conclusion is right. That stays with you.
+
 ### Judging progress
 
 sotaispace takes a new commit or a change in the checklist as progress. That misses empty commits, and steps checked off without work. A small model such as `tev1:4b` can judge each session of a `step` model instead. Set `JUDGE_MODE` in `.sotai/config.env`:
@@ -186,7 +204,8 @@ sotaispace/
 │   ├── skills/              # know-how the rules call for: review, tests, security, ...
 │   ├── hooks/               # refuse what the rules forbid
 │   ├── config.example.env   # settings; your copy is config.env
-│   ├── bin/                 # run, schedule, add, install, uninstall
+│   ├── mcp.json             # MCP servers for Claude Code
+│   ├── bin/                 # run, schedule, check, add, install, uninstall
 │   ├── services/            # GitHub, GitLab, and how to add another
 │   ├── lend/                # lend another machine's model
 │   ├── templates/           # AGENTS.md for your project, test-cases.yaml, opencode.json

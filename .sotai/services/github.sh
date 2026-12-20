@@ -22,6 +22,11 @@ linked_states() {
   gh api --paginate "repos/$slug/issues?state=all&labels=construction&per_page=100" \
     --jq ".[] | select(.pull_request == null) | $TRUSTED | select((.body // \"\") | test(\"(^|\\\\n)Inception: #$1([^0-9]|\$)\")) | .state"
 }
+linked_issues() {
+  gh api --paginate "repos/$slug/issues?state=open&labels=construction&per_page=100" \
+    --jq ".[] | select(.pull_request == null) | $TRUSTED | select((.body // \"\") | test(\"(^|\\\\n)Inception: #$1([^0-9]|\$)\")) | .number"
+}
+issue_title() { gh api "repos/$slug/issues/$1" --jq .title; }
 issue_body() { gh api "repos/$slug/issues/$1" --jq '.body // ""'; }
 issue_state() { gh api "repos/$slug/issues/$1" --jq .state; }
 comments_with() {
