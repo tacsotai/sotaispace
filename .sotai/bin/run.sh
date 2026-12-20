@@ -124,6 +124,31 @@ prepare() {
   git -C "$dir" pull -q --ff-only
 }
 
+# collect_comments <pull request number>: write what the developer asked for to
+# comments.md, oldest first. What an answer of the agent already follows goes to
+# comments.old.md. Small models overlook comments when they have to search for them.
+collect_comments() {
+  local rows when who place text entry new="" old=""
+  rows="$(pr_comments "$1")" || return 1
+  while IFS='	' read -r when who place text; do
+    [ -n "$text" ] || continue
+    text="$(printf '%s' "$text" | base64 --decode | tr -d '\r')"
+    [ "$place" = - ] && place="" || place=", on $place"
+    entry="### $who, $when$place
+
+$text
+
+"
+    case "$text" in
+      *"$ANSWER"*) old="$old$new$entry"; new="" ;;
+      *) new="$new$entry" ;;
+    esac
+  done <<< "$(printf '%s\n' "$rows" | sort)"
+  printf '%s' "${new:-There is no new comment. Compare the pull request with the issue, and fix what is missing.
+}" > "$work/comments.md"
+  printf '%s' "$old" > "$work/comments.old.md"
+}
+
 # start_change <number>: did the developer approve the issue again to have its open
 # pull request changed? The plan of the first round, with every step checked, would
 # then pass for finished work, so put it aside. Do this once for each approval: a run
@@ -132,11 +157,16 @@ prepare() {
 start_change() {
   local approved url head answers
   approved="$(change_request "$1")" || return 1
-  [ -n "$approved" ] || return 0
-  [ "$(head -n 1 "$work/change" 2>/dev/null)" = "$approved" ] && return 0
+  if [ -z "$approved" ] || [ "$(head -n 1 "$work/change" 2>/dev/null)" = "$approved" ]; then
+    # Continuing, but the developer may have added a comment.
+    [ -s "$work/change" ] || return 0
+    url="$(sed -n 2p "$work/change")"
+    collect_comments "${url##*/}"; return
+  fi
   url="$(ready_pr "$1" | head -n 1)" && [ -n "$url" ] || return 1
   head="$(git -C "$dir" rev-parse -q --verify "refs/remotes/origin/sotai/$1")" || return 1
   answers="$(pr_comments_with "${url##*/}" "$ANSWER")" || return 1
+  collect_comments "${url##*/}" || return 1
   log "$slug: the developer asked for a change of $url"
   if [ -e "$work/plan.md" ]; then mv "$work/plan.md" "$work/plan.old.md" || return 1; fi
   rm -f "$work/stuck"
@@ -145,16 +175,27 @@ start_change() {
 
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
-  local prompt
+  local prompt asked
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
   [ "$mode" = step ] && prompt="$prompt
 Work one step at a time, as $SOTAI/steps.md describes. Do one step in this session, then stop."
   [ "$1" = inception ] && [ -s "$work/check.txt" ] && prompt="$prompt
 The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
-  [ "$1" = construction ] && [ -s "$work/change" ] && prompt="$prompt
+  if [ "$1" = construction ] && [ -s "$work/change" ]; then
+    # A long text would push the rules out of a small model's context.
+    asked="It is in $work/comments.md. Read that file before anything else."
+    [ "$(wc -c < "$work/comments.md")" -le 8000 ] && asked="It is also in $work/comments.md:
+
+<<<COMMENTS
+$(cat "$work/comments.md")
+COMMENTS>>>
+"
+    prompt="$prompt
 The developer approved this issue again to have its pull request changed: $(sed -n 2p "$work/change")
-Read the reviews and comments on that pull request before anything else, and do what they ask. The plan must cover each of them. Work from before that, in plan.old.md and agent.log, does not answer them.
+This is everything the developer wrote there since your last answer, so do not search for comments. $asked
+Do what it asks. The plan must cover each point. Work from before that, in plan.old.md and agent.log, does not answer them.
 When everything is pushed, answer on the pull request, and put the line $ANSWER into the comment."
+  fi
   prompt="$prompt
 
 Phase: $1

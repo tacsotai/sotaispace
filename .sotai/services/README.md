@@ -25,6 +25,7 @@ sotaispace needs a service with issues, labels, comments, and pull requests. To 
 | `ready_pr <number>` | Print the URL of the open pull request from `sotai/<number>`, unless it is a draft or comes from a fork |
 | `change_request <number>` | Print when `approve` was last added to the issue, if that was after the pull request that `ready_pr` prints was opened. Otherwise print nothing. `newer_approval` in [services.sh](../bin/services.sh) compares the times |
 | `pr_comments_with <number> <text>` | Print the IDs of trusted comments that contain the text on a pull request, given by its own number |
+| `pr_comments <number>` | Print everything trusted authors wrote on a pull request, given by its own number: reviews, the conversation, and comments on lines. One line for each, in any order, with tabs between the time, the author, the place (`<file>:<line>`, or `-`), and the text in base64 |
 | `comment_issue <number> <text>` | Comment on an issue |
 | `close_issue <number> <text>` | Comment on an issue and close it |
 | `remove_approve <number>` | Remove the label `approve` |

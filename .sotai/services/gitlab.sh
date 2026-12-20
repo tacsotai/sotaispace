@@ -57,6 +57,13 @@ pr_comments_with() {
   api "/merge_requests/$1/notes?per_page=100" --paginate \
     | jq -r --argjson t "$trusted" --arg text "$2" '.[] | select(.author.id | IN($t[])) | select(.body | contains($text)) | .id'
 }
+pr_comments() {
+  api "/merge_requests/$1/notes?per_page=100" --paginate \
+    | jq -r --argjson t "$trusted" '.[] | select(.author.id | IN($t[])) | select((.system | not) and (.body // "") != "")
+      | [.created_at, .author.username,
+         (if .position then "\(.position.new_path // .position.old_path):\(.position.new_line // .position.old_line // "file")" else "-" end),
+         (.body | @base64)] | @tsv'
+}
 
 comment_issue() { api "/issues/$1/notes" -X POST -f "body=$2" >/dev/null; }
 close_issue() { comment_issue "$1" "$2"; api "/issues/$1" -X PUT -f state_event=close >/dev/null; }

@@ -11,7 +11,7 @@ Read the issue, the inception issue it names, and the project's `AGENTS.md`. The
 
 - If it does not exist, create it from `origin/<default branch>`.
 - If it exists, continue on it, and merge `origin/<default branch>` into it.
-- If it has an open pull request, the developer approved the issue again to have it changed. Read the reviews and comments on the pull request, and do what they ask. A plan or a report from before does not answer them: sotaispace accepts `done` only when there is a new commit or an answer on the pull request.
+- If it has an open pull request, the developer approved the issue again to have it changed. What they ask is in `comments.md` in the work folder, collected from the reviews and all comments on the pull request; what you already answered is in `comments.old.md`. Do what it asks. A plan or a report from before does not answer them: sotaispace accepts `done` only when there is a new commit or an answer on the pull request.
 - If its pull request was already merged but the issue is open, comment on that and stop.
 
 ### When the developer corrects you
