@@ -6,5 +6,6 @@ Use `glab`. It is logged in. What the rules call a pull request is a merge reque
 - Create a construction issue: `glab issue create --label construction --title "..." --description "$(cat <file>)" --yes`
 - Comment on an issue: `glab issue note <number> --message "$(cat <file>)"`
 - Open a merge request: `glab mr create --source-branch sotai/<issue number> --target-branch <default branch> --title "..." --description "$(cat <file>)" --yes`
+- Comment on a merge request: `glab mr note <number> --message "$(cat <file>)"`
 - Wait for the pipeline: `glab ci status --wait`, or look at `glab ci status` until it ends
 - Turn a merge request into a draft: `glab mr update <number> --draft`. Mark it ready: `glab mr update <number> --ready`
