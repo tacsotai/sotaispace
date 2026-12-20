@@ -39,6 +39,15 @@ find_remote() {
     || parse_remote "$(git -C "$1" remote get-url origin 2>/dev/null)"
 }
 
+# newer_approval <opened> <approvals>: print the last of the approval times, oldest
+# first, if it is later than the time the pull request was opened. Both are ISO 8601.
+newer_approval() {
+  local last
+  last="$(printf '%s\n' "$2" | tail -n 1)"
+  [[ "$last" > "$1" ]] && echo "$last"
+  return 0
+}
+
 # use_service: load the functions for the host and service that parse_remote found
 use_service() {
   local tool

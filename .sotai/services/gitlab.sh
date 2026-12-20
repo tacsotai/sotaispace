@@ -44,6 +44,19 @@ ready_pr() {
   api "/merge_requests?state=opened&source_branch=sotai/$1&per_page=100" \
     | jq -r '.[] | select((.draft | not) and .source_project_id == .target_project_id) | .web_url'
 }
+change_request() {
+  local opened approved
+  opened="$(api "/merge_requests?state=opened&source_branch=sotai/$1&per_page=100" \
+    | jq -r '.[] | select((.draft | not) and .source_project_id == .target_project_id) | .created_at')" || return 1
+  [ -n "$opened" ] || return 0
+  approved="$(api "/issues/$1/resource_label_events?per_page=100" --paginate \
+    | jq -r '.[] | select(.action == "add" and .label.name == "approve") | .created_at')" || return 1
+  newer_approval "$opened" "$approved"
+}
+pr_comments_with() {
+  api "/merge_requests/$1/notes?per_page=100" --paginate \
+    | jq -r --argjson t "$trusted" --arg text "$2" '.[] | select(.author.id | IN($t[])) | select(.body | contains($text)) | .id'
+}
 
 comment_issue() { api "/issues/$1/notes" -X POST -f "body=$2" >/dev/null; }
 close_issue() { comment_issue "$1" "$2"; api "/issues/$1" -X PUT -f state_event=close >/dev/null; }
