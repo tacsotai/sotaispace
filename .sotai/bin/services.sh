@@ -48,6 +48,14 @@ newer_approval() {
   return 0
 }
 
+# comment_text <time> <author> <place> <text in base64>: one line of pr_comments or
+# issue_comments, to read
+comment_text() {
+  local place=""
+  [ "$3" = - ] || place=", on $3"
+  printf '### %s, %s%s\n\n%s\n' "$2" "$1" "$place" "$(printf '%s' "$4" | base64 --decode | tr -d '\r')"
+}
+
 # use_service: load the functions for the host and service that parse_remote found
 use_service() {
   local tool

@@ -1,6 +1,6 @@
 # GitLab
 
-Use `glab`. It is logged in. What the rules call a pull request is a merge request here, written `!<number>`.
+For what `hub.sh` does not offer, use `glab`. It is logged in. What the rules call a pull request is a merge request here, written `!<number>`.
 
 - Whether an author is trusted: their `author.id` is in `glab api --paginate "projects/:fullpath/members/all?per_page=100"` with an `access_level` of 30 or more. Read comments with `glab api --paginate "projects/:fullpath/issues/<number>/notes?per_page=100"`, and for a merge request with `merge_requests/<number>/notes`.
 - Create a construction issue: `glab issue create --label construction --title "..." --description "$(cat <file>)" --yes`

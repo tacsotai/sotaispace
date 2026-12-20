@@ -132,6 +132,10 @@ Models, small ones above all, state things that are not true: a service the READ
 
 **A check** compares every construction issue with the facts before the inception phase can end. Each claim needs a source with its exact words, and `.sotai/bin/check.sh` opens the file or the page and looks for them. It also checks the dependencies and the issue numbers. An error goes back to the agent. What the check cannot decide, such as a product your project does not name, is listed in a comment on the inception issue: read it before you approve. The check confirms that a source says the words, not that the conclusion is right. That stays with you.
 
+### Reading and writing on the Git service
+
+Small models understand an issue once they see it, but they remember tools such as `gh` only vaguely. One took a mistyped command for "there are no comments". So the prompt gives every agent a short list of commands from `.sotai/bin/hub.sh`, the same for every Git service, such as `issue 3`, `pr 11`, and `answer <file>`. Each one reads everything at once, says plainly when it could not, and checks what a program can check. Merging and approving are not among them. This costs a few lines of context, where an MCP server for the service costs thousands.
+
 ### Judging progress
 
 sotaispace takes a new commit or a change in the checklist as progress. That misses empty commits, and steps checked off without work. A small model such as `tev1:4b` can judge each session of a `step` model instead. Set `JUDGE_MODE` in `.sotai/config.env`:

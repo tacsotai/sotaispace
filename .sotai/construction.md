@@ -54,7 +54,7 @@ Open a pull request from the branch to the default branch, or update the one tha
 - what the review found and you did not fix, and what you assumed
 - what the developer should look at, and do after merging
 
-If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer on the pull request: for each request, what you changed, or why you did not. Put the line `<!-- sotai:answer -->` into that comment.
+If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer on the pull request: for each request, what you changed, or why you did not. Use the command `answer`.
 
 Do not merge it, and do not close the issue. Return to the default branch, and leave the working tree clean.
 
