@@ -2,7 +2,7 @@
 
 sotaispace needs a service with issues, labels, comments, and pull requests. To add one, write three files here, and name the server in `config.env` with `git_service <host> <name>`.
 
-`<name>.md` tells the agent which commands to use. See [github.md](github.md).
+`<name>.md` tells the agent which commands to use for what `hub.sh` does not offer. See [github.md](github.md).
 
 `<name>.guard` is optional. It lists the commands that only the developer may use, such as merging. See [hooks](../hooks/README.md).
 

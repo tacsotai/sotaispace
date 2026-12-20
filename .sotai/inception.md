@@ -59,8 +59,8 @@ A file in another project of the workspace is `<project folder>:<path>`.
 Create the issues one at a time, those that others depend on first, so that you know the numbers:
 
 1. Write the body to a file in the work folder.
-2. Run `"$SOTAI/bin/check.sh" draft <file>` in the project folder. Fix every `error`. Compare every `note` with what you meant: it shows the titles of the issues you named. Every `warning` is a name the project does not mention, or a page that could not be read: correct it, or explain it under **Assumptions**.
-3. Create the issue from that file.
+2. Run `"$SOTAI/bin/check.sh" draft <file>` in the project folder. Fix every `error`; the issue cannot be created before. Compare every `note` with what you meant: it shows the titles of the issues you named. Every `warning` is a name the project does not mention, or a page that could not be read: correct it, or explain it under **Assumptions**.
+3. Create the issue from that file with the command `create-issue`.
 
 Never change a quote or a claim only to get past the check. If the source does not say it, the claim is wrong or an assumption.
 - If another project has to change too, do not create issues there. Describe what it needs in the closing comment.
@@ -71,10 +71,6 @@ Never change a quote or a claim only to get past the check. If the source does n
 
 ## 5. Closing comment
 
-When all issues exist, comment on the inception issue: a short summary of the findings, the list of construction issues, effects on other projects, and any decision the developer has to make. End the comment with this line, which tells sotaispace that the phase is complete:
-
-`<!-- sotai:inception -->`
-
-If you cannot complete the phase, leave that line out.
+When all issues exist, comment on the inception issue: a short summary of the findings, the list of construction issues, effects on other projects, and any decision the developer has to make. Post it with the command `end-inception`, which tells sotaispace that the phase is complete. If you cannot complete the phase, use `comment` instead.
 
 Leave the inception issue open. sotaispace closes it once all its construction issues are closed.
