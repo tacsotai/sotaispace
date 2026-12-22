@@ -109,6 +109,7 @@ OPERATION_MODELS="machine1"
 - **`whole` or `step`:** a strong model handles an issue in one session (`whole`). A small one makes a checklist and handles one item per session (`step`).
 - **Handing over:** a model that does not respond is skipped. One that stops making progress hands its branch and notes to the next. When the last one is stuck too, the issue comes back to you.
 - **Waiting:** when a model that could still do the work is away, the issue keeps `approve` and waits for it.
+- **Set hours:** `hours claude "22:00-07:00" "00:00-24:00"` uses a model only at night on workdays and all day on free days, such as a paid service that you use yourself during the day. Outside its hours, it is skipped like a model that does not respond. A session that is running then still finishes. `FREE_DAYS`, `HOLIDAYS`, and the dates in `.sotai/holidays.txt` say which days are free, as for a lending machine below.
 - **One machine:** define one model and name it in all three phases.
 - **Staying local:** list only local models, and no code goes to a cloud model. Your Git service, notifications, and web searches still use the internet.
 
@@ -147,12 +148,27 @@ The judge never decides that work is finished. For that, sotaispace checks that 
 
 ### Lending a machine
 
-A laptop does not have to stay on. It can lend its model only while work waits for it:
+Another machine, such as a laptop, can lend its model to the main machine without staying on:
 
-1. Clone sotaispace on the laptop too, and make sure it can log in to the main machine with an SSH key.
+1. Clone sotaispace on it too, and make sure it can log in to the main machine with an SSH key.
 2. Run `.sotai/lend/install.sh`, fill in `.sotai/lend/lend.env`, and run it again.
 
-Every five minutes it asks the main machine whether work is waiting. If so, it starts Ollama, opens an SSH tunnel, lets the work run, and stops what it started. It only connects out, and opens no port of its own. To stop lending, run `.sotai/lend/install.sh --remove`.
+It only connects out, over an SSH tunnel, and opens no port of its own. It starts Ollama when it is not running, and stops what it started. To stop lending, run `.sotai/lend/install.sh --remove`. `LEND_MODE` in `lend.env` chooses one of two ways:
+
+- **`waiting`:** a stand-in. Every five minutes, it asks the main machine whether work is waiting for it, because the model named before it did not respond or stopped with an error. If so, it connects and lets that work run.
+- **`times`:** during set hours, such as nights and weekends when its owner does not use it. It stays connected and starts a run every five minutes, unless one is going on. Name it first, as in `CONSTRUCTION_MODELS="machine2 machine1"`, and it does the work during its hours, while the main machine does it the rest of the time. When its hours end, the session it runs finishes, the next one goes to the main machine, which continues from the plan, and it disconnects.
+
+The hours are set in `lend.env`, in that machine's time zone:
+
+```bash
+LEND_MODE="times"
+FREE_DAYS="Sat Sun"
+WORKDAY_HOURS="19:00-08:00"   # the early morning and the evening
+FREE_DAY_HOURS="00:00-24:00"
+HOLIDAYS="free"               # or "work"
+```
+
+Public holidays and days off go in `.sotai/lend/holidays.txt` on that machine, one date such as `2027-01-01` per line. `HOLIDAYS` says whether they count as free days or workdays. No calendar service is needed. Either way, only one run goes on at a time: a run that the lender starts and one that the main machine's schedule starts never overlap.
 
 ## Git services
 
