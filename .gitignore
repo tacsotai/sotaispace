@@ -13,6 +13,7 @@
 /.sotai/.lock/
 /.sotai/.last-check
 /.sotai/.notified
+/.sotai/holidays.txt
 /.sotai/lend/lend.env
 /.sotai/lend/*.log
 /.sotai/lend/.lock/

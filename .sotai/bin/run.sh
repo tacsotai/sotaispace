@@ -296,7 +296,7 @@ finished() {
 #   retry      a model that could still do it was away or failed; see reason
 run_task() {
   local phase="$1" id="$2" task="$3" m order steps n stalls before status rc away="" failed="" gave_up ended
-  local mode health cmd commit size moved verdict
+  local mode health cmd hours commit size moved verdict
   work="$SOTAI/work/$name/$phase-$id"; result=retry; reason="dry run"
   log "$slug: $phase $id"
   [ "$DRY" = 1 ] && return
