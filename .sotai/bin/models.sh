@@ -26,6 +26,11 @@ use_model() {
 # alive: does the model chosen with use_model respond?
 alive() { [ "$health" = - ] || curl -sf --max-time 5 -o /dev/null "$health"; }
 
+# available <name>: may the model chosen with use_model start a session now?
+# A lending machine whose time has ended marks itself as leaving: its session
+# finishes, but no new one starts.
+available() { [ ! -e "$SOTAI/leaving/$1" ] && alive; }
+
 # check_models: every phase needs at least one model, and only defined ones
 check_models() {
   local phase v m

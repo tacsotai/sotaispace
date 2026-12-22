@@ -7,6 +7,7 @@
 /.sotai/path.env
 /.sotai/work/
 /.sotai/waiting/
+/.sotai/leaving/
 /.sotai/run.log
 /.sotai/run.log.1
 /.sotai/.lock/

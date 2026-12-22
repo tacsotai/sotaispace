@@ -326,16 +326,25 @@ run_task() {
     # Models that got stuck in an earlier run do not start over.
     grep -qxF "$m" "$work/stuck" 2>/dev/null && continue
     use_model "$m"
-    if ! alive; then log "$m does not respond"; away="$away $m"; continue; fi
-    log "$m starts"
     steps=1; [ "$mode" = step ] && steps="${MAX_STEPS:-30}"
     n=0; stalls=0; gave_up=1
     while [ "$n" -lt "$steps" ]; do
+      # Before every session, not only the first: a lending machine may leave in
+      # between, and the next model continues from the plan. The lock names the
+      # model first, so that a lender that marks itself as leaving at the same
+      # moment sees that it is still in use and waits.
+      echo "$m" > "$LOCK/model"
+      if ! available "$m"; then
+        if [ "$n" = 0 ]; then log "$m is not available"; else log "$m is no longer available"; fi
+        away="$away $m"; gave_up=0; break
+      fi
+      [ "$n" = 0 ] && log "$m starts"
       n=$((n + 1)); before="$(progress "$id")"; rm -f "$work/status"
       commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$id" || git -C "$dir" rev-parse HEAD)"
       echo "=== $(date '+%F %T') $m, session $n" >> "$work/agent.log"
       size="$(($(wc -c < "$work/agent.log")))"
       run_session "$phase" "$task"; rc=$?
+      rm -f "$LOCK/model"
       status="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
       finished "$phase" "$id" "$status"; ended=$?
       [ "$ended" = 0 ] && { result=done; rm -f "$work/stuck"; return; }
@@ -373,6 +382,7 @@ run_task() {
         break
       fi
     done
+    rm -f "$LOCK/model"
     if [ "$gave_up" = 1 ]; then log "$m is stuck"; echo "$m" >> "$work/stuck"; fi
   done
 
