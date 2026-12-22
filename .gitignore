@@ -17,5 +17,6 @@
 /.sotai/lend/lend.env
 /.sotai/lend/*.log
 /.sotai/lend/.lock/
+/.sotai/lend/holidays.txt
 
 .DS_Store
