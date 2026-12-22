@@ -3,6 +3,7 @@
 # because launchd cannot schedule in another time zone.
 #   schedule.sh          start the run if a start time has passed since the last check
 #   schedule.sh --show   check the settings and print the next start
+#   schedule.sh --now    start the run now; a machine that lends at set hours uses this
 set -uo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE="$(dirname "$SOTAI")"
@@ -59,9 +60,11 @@ fi
 # While another run is going on, do not use up the start time: it starts afterwards.
 kill -0 "$(cat "$SOTAI/.lock/pid" 2>/dev/null)" 2>/dev/null && exit 0
 
-due="$(slots due "$(cat "$SOTAI/.last-check" 2>/dev/null)")" || exit 1
-[ "$due" = hold ] || date +%s > "$SOTAI/.last-check"
-[ "$due" = run ] || exit 0
+if [ "${1:-}" != "--now" ]; then
+  due="$(slots due "$(cat "$SOTAI/.last-check" 2>/dev/null)")" || exit 1
+  [ "$due" = hold ] || date +%s > "$SOTAI/.last-check"
+  [ "$due" = run ] || exit 0
+fi
 # Frequent runs fill the log. Keep one older part.
 if [ -f "$SOTAI/run.log" ] && [ "$(($(wc -c < "$SOTAI/run.log")))" -gt 5000000 ]; then
   cp "$SOTAI/run.log" "$SOTAI/run.log.1" && : > "$SOTAI/run.log"
