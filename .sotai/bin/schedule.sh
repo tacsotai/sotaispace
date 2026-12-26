@@ -11,7 +11,7 @@ WORKSPACE="$(dirname "$SOTAI")"
 source "$SOTAI/bin/settings.sh"
 
 fail() { echo "$(date '+[%F %T]') $1" >&2; exit 1; }
-RUN_AT="${RUN_AT:-03:00}"; every="${RUN_EVERY:-24h}"; zone="${TIMEZONE:-}"
+RUN_AT="${RUN_AT:-03:00}"; every="${RUN_EVERY:-10m}"; zone="${TIMEZONE:-}"
 [[ "$RUN_AT" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || fail "RUN_AT must be HH:MM: $RUN_AT"
 minutes=0
 if [[ "$every" =~ ^([1-9][0-9]{0,3})([mh])$ ]]; then
