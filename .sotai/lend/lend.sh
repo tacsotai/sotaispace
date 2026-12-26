@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lend this machine's Ollama to the machine that runs sotaispace. Started every
+# Lend this machine's model server (Ollama by default) to the machine that runs sotaispace. Started every
 # five minutes by install.sh. LEND_MODE in lend.env says when:
 #   waiting  only while work waits for this machine
 #   times    during set hours: it stays connected and starts the work itself
@@ -12,7 +12,10 @@ source "$DIR/lend.env"
 source "$DIR/../bin/hours.sh"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/Ollama.app/Contents/Resources:$PATH"
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=3)
-LOCAL="http://127.0.0.1:11434/api/tags"
+# Ollama, unless lend.env names another server.
+LOCAL_PORT="${LOCAL_PORT:-11434}"
+LOCAL="${LOCAL_HEALTH:-http://127.0.0.1:$LOCAL_PORT/api/tags}"
+[ -n "${SERVE-}" ] || SERVE=(env "OLLAMA_HOST=127.0.0.1:$LOCAL_PORT" "OLLAMA_CONTEXT_LENGTH=${OLLAMA_CONTEXT_LENGTH:-32768}" ollama serve)
 MODE="${LEND_MODE:-waiting}"
 log() { echo "[$(date '+%F %T')] $*"; }
 [[ "$MODEL" =~ ^[A-Za-z0-9_]+$ ]] || { log "MODEL must be a model name from config.env: $MODEL"; exit 1; }
@@ -27,10 +30,10 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   rm -rf "$LOCK"; mkdir "$LOCK" || exit 1
 fi
 echo $$ > "$LOCK/pid"
-ollama_pid=""; tunnel_pid=""
+serve_pid=""; tunnel_pid=""
 cleanup() {
   [ -n "$tunnel_pid" ] && kill "$tunnel_pid" 2>/dev/null
-  [ -n "$ollama_pid" ] && kill "$ollama_pid" 2>/dev/null && log "stopped Ollama"
+  [ -n "$serve_pid" ] && kill "$serve_pid" 2>/dev/null && log "stopped the model server"
   rm -rf "$LOCK"
 }
 trap cleanup EXIT
@@ -48,10 +51,15 @@ if [ "$MODE" = waiting ]; then
 fi
 
 if ! curl -sf --max-time 3 -o /dev/null "$LOCAL"; then
-  OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH="$OLLAMA_CONTEXT_LENGTH" ollama serve >> "$DIR/ollama.log" 2>&1 &
-  ollama_pid=$!
-  for _ in $(seq 1 30); do curl -sf --max-time 2 -o /dev/null "$LOCAL" && break; sleep 1; done
-  curl -sf --max-time 3 -o /dev/null "$LOCAL" || { log "Ollama did not start; see $DIR/ollama.log"; exit 1; }
+  "${SERVE[@]}" >> "$DIR/serve.log" 2>&1 &
+  serve_pid=$!
+  # llama-server answers only once the model is loaded.
+  for _ in $(seq 1 "${SERVE_WAIT:-180}"); do
+    curl -sf --max-time 2 -o /dev/null "$LOCAL" && break
+    kill -0 "$serve_pid" 2>/dev/null || break
+    sleep 1
+  done
+  curl -sf --max-time 3 -o /dev/null "$LOCAL" || { log "the model server did not start; see $DIR/serve.log"; exit 1; }
 fi
 # Keep a Mac from idle sleep meanwhile. Closing the lid still puts it to sleep;
 # the work then waits, and continues the next time this script connects.
@@ -62,13 +70,13 @@ command -v caffeinate >/dev/null && caffeinate -i -w $$ &
 
 if [ "$MODE" = waiting ]; then
   # One connection holds the tunnel and runs the waiting work, so both end together.
-  "${SSH[@]}" -o ExitOnForwardFailure=yes -R "127.0.0.1:$TUNNEL_PORT:127.0.0.1:11434" "$HOST_SSH" \
+  "${SSH[@]}" -o ExitOnForwardFailure=yes -R "127.0.0.1:$TUNNEL_PORT:127.0.0.1:$LOCAL_PORT" "$HOST_SSH" \
     "bash $sotai/bin/run.sh --waiting $MODEL"
   log "finished (exit $?)"
   exit 0
 fi
 
-"${SSH[@]}" -N -o ExitOnForwardFailure=yes -R "127.0.0.1:$TUNNEL_PORT:127.0.0.1:11434" "$HOST_SSH" &
+"${SSH[@]}" -N -o ExitOnForwardFailure=yes -R "127.0.0.1:$TUNNEL_PORT:127.0.0.1:$LOCAL_PORT" "$HOST_SSH" &
 tunnel_pid=$!
 sleep 5
 kill -0 "$tunnel_pid" 2>/dev/null || { log "could not open the tunnel to $HOST_SSH"; exit 1; }

@@ -153,7 +153,7 @@ Another machine, such as a laptop, can lend its model to the main machine withou
 1. Clone sotaispace on it too, and make sure it can log in to the main machine with an SSH key.
 2. Run `.sotai/lend/install.sh`, fill in `.sotai/lend/lend.env`, and run it again.
 
-It only connects out, over an SSH tunnel, and opens no port of its own. It starts Ollama when it is not running, and stops what it started. To stop lending, run `.sotai/lend/install.sh --remove`. `LEND_MODE` in `lend.env` chooses one of two ways:
+It only connects out, over an SSH tunnel, and opens no port of its own. It starts Ollama, or another server such as `llama-server` named in `lend.env`, when it is not running, and stops what it started. To stop lending, run `.sotai/lend/install.sh --remove`. `LEND_MODE` in `lend.env` chooses one of two ways:
 
 - **`waiting`:** a stand-in. Every five minutes, it asks the main machine whether work is waiting for it, because the model named before it did not respond or stopped with an error. If so, it connects and lets that work run.
 - **`times`:** during set hours, such as nights and weekends when its owner does not use it. It stays connected and starts a run every five minutes, unless one is going on. Name it first, as in `CONSTRUCTION_MODELS="machine2 machine1"`, and it does the work during its hours, while the main machine does it the rest of the time. When its hours end, the session it runs finishes, the next one goes to the main machine, which continues from the plan, and it disconnects.
