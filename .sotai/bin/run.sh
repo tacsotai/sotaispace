@@ -34,9 +34,12 @@ check_models || exit 1
 # Dates in logs and reports follow the schedule's time zone.
 [ -n "${TIMEZONE:-}" ] && export TZ="$TIMEZONE"
 [ "$SHOW" = 0 ] || { show_results; exit; }
+STRONG_MODEL="${STRONG_MODEL:-}"
+REVIEW_HOURS="${REVIEW_HOURS:-06:00-08:00}"
 
 MARKER='<!-- sotai:inception -->'
 ANSWER='<!-- sotai:answer -->'
+REVIEW='<!-- sotai:review -->'
 lane=""; session=""
 
 log() { echo "[$(date '+%F %T')] ${lane:+$lane: }$*"; }
@@ -141,6 +144,7 @@ collect_comments() {
 }
 
 # judged <pass|fail> <work folder>: the developer's own verdict on what was handed in.
+# It replaces the one of the review.
 judged() {
   local at="${2##*/}" mine="$2/delivered-$lane"
   # Two models may notice at the same moment. Only one can move the file.
@@ -300,12 +304,20 @@ finished() {
 }
 
 # able <model> <phase> <id>: may this model do the task? Not when it got stuck on it.
-able() { ! grep -qxF "$1" "$SOTAI/work/$name/$2-$3/stuck" 2>/dev/null; }
+# With a strong model to take over, also not when work on the issue failed too often,
+# or when the model fails too much of this kind of work in this project.
+able() {
+  ! grep -qxF "$1" "$SOTAI/work/$name/$2-$3/stuck" 2>/dev/null || return 1
+  [ -n "$STRONG_MODEL" ] && [ "$1" != "$STRONG_MODEL" ] && [ "$2" != operation ] || return 0
+  [ "$(failures "$name" "$2" "$3")" -lt "${HAND_OVER_AFTER:-2}" ] && good_enough "$1" "$name" "$2"
+}
 
-# takers <phase> <id>: the models that may do the task now
+# takers <phase> <id>: the models that may do the task now. The strong one comes in
+# when none of the others may, not when they are only away or busy.
 takers() {
   local w out=""
-  for w in $(phase_models "$1"); do able "$w" "$1" "$2" && out="$out $w"; done
+  for w in $(workers "$1"); do able "$w" "$1" "$2" && out="$out $w"; done
+  [ -z "$out" ] && [ -n "$STRONG_MODEL" ] && able "$STRONG_MODEL" "$1" "$2" && out="$STRONG_MODEL"
   echo "$out"
 }
 takes() { case " $(takers "$2" "$3") " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -335,8 +347,10 @@ run_task() {
     esac
   fi
 
-  if [ "$phase" = construction ] && ! start_change "$id"; then
-    reason="Could not read its pull request. "; return
+  if [ "$phase" = construction ]; then
+    start_change "$id" || { reason="Could not read its pull request. "; return; }
+    # The request for a change counts as a failure, and that may be one too many.
+    takes "$m" "$phase" "$id" || { result=handed; return; }
   fi
 
   steps=1; [ "$mode" = step ] && steps="${MAX_STEPS:-30}"
@@ -397,8 +411,15 @@ run_task() {
   else result=exhausted; rm -f "$work/stuck"; fi
 }
 
-# deliver <number> <URL>: keep who handed this in, for the success rate
-deliver() { printf '%s\n' "$(date +%s)" "$m" "$2" > "$work/delivered"; }
+# deliver <number> <URL>: keep who handed this in, for the review and the success
+# rate. The strong model is not rated. Sets later, what to add to the notification.
+deliver() {
+  later=""
+  rm -f "$work/delivered" "$work/reviewed"
+  [ "$m" != "$STRONG_MODEL" ] || return 0
+  printf '%s\n' "$(date +%s)" "$m" "$2" > "$work/delivered"
+  [ -z "$STRONG_MODEL" ] || later=" $STRONG_MODEL reviews it at $REVIEW_HOURS."
+}
 
 summary() { head -n 1 "$work/report.md" 2>/dev/null | sed 's/^#* *//' | cut -c 1-300; }
 
@@ -441,25 +462,27 @@ unfinished() {
 }
 
 run_inception() {
+  local later
   run_task inception "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ]; then
     report_unconfirmed "$1"
-    notify "$slug #$1: construction issues are ready to approve. $(summary) $(issue_url "$1")"
+    deliver "$1" "$(issue_url "$1")"
+    notify "$slug #$1: construction issues are ready to approve.$later $(summary) $(issue_url "$1")"
   else
     unfinished "$1"
   fi
 }
 
 run_construction() {
-  local open url
+  local open url later
   run_task construction "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ]; then
     unapprove "$1"
     url="$(ready_pr "$1" | head -n 1)"
     deliver "$1" "$url"
-    notify "$slug #$1: the pull request is ready to review. $(summary) $url"
+    notify "$slug #$1: the pull request is ready to review.$later $(summary) $url"
   else
     if [ "$result" = exhausted ] && [ ! -s "$work/report.md" ]; then
       open="$(ready_pr "$1" | head -n 1)"
@@ -590,6 +613,57 @@ run_project() {
   [ "$result" != retry ]
 }
 
+# review_project: let the strong model review what the others handed in, while they
+# work on. It gets its own checkout, and what it says goes to the pull request or the
+# issue. It changes nothing there: the developer decides.
+review_project() {
+  local f of
+  [ "$DRY" = 1 ] || settle
+  for f in "$SOTAI/work/$name"/inception-*/delivered "$SOTAI/work/$name"/construction-*/delivered; do
+    of="${f%/delivered}"
+    [ -s "$f" ] && [ ! -e "$of/reviewed" ] && rested "daily-review-${of##*/}" || continue
+    within_hours "$REVIEW_HOURS" || return 0
+    run_review "$of"
+  done
+}
+
+# run_review <work folder of the work>
+run_review() {
+  local clone="$dir" of="$1" at="${1##*/}" kind when who url ref what verdict word
+  local dir work id
+  kind="${at%-*}"; id="${at##*-}"
+  { read -r when; read -r who; read -r url; } < "$of/delivered"
+  log "$slug: review $at by $who"
+  [ "$DRY" = 1 ] && return
+  work="$SOTAI/work/$name/daily-review-$at"; dir="$work/tree"
+  ref="origin/$default_branch"; what="the construction issues that came out of inception issue #$id"
+  [ "$kind" = construction ] && { ref="origin/sotai/$id"; what="pull request ${url##*/}, made for construction issue #$id"; }
+  mkdir -p "$work"; rm -f "$work/status" "$work/report.md" "$work/failed-$m"
+  git -C "$clone" fetch -q
+  git -C "$clone" worktree remove --force "$dir" 2>/dev/null; rm -rf "$dir"; git -C "$clone" worktree prune
+  if ! git -C "$clone" worktree add -q --detach "$dir" "$ref"; then
+    log "$slug: could not check out $ref"; touch "$work/failed-$m"; return
+  fi
+  echo "=== $(date '+%F %T') $m" >> "$work/agent.log"
+  run_session daily-review "review $what"
+  git -C "$clone" worktree remove --force "$dir"
+  verdict="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
+  case "$verdict" in pass) word=passed ;; fail) word="found problems" ;; *) verdict="" ;; esac
+  if [ -z "$verdict" ] || [ ! -s "$work/report.md" ]; then
+    log "$slug: the review of $at gave no verdict; see $work/agent.log"; touch "$work/failed-$m"; return
+  fi
+  # The developer may have decided, or asked for a change, in the meantime.
+  [ "$(head -n 1 "$of/delivered" 2>/dev/null)" = "$when" ] || return
+  { printf '**Review by %s: %s**\n\n' "$m" "$word"; cat "$work/report.md"; printf '\n\n%s\n' "$REVIEW"; } > "$work/comment.md"
+  if [ "$kind" = construction ]; then comment_pr "${url##*/}" "$work/comment.md"; else comment_file "$id" "$work/comment.md"; fi \
+    || { log "could not comment on $url"; touch "$work/failed-$m"; return; }
+  echo "$verdict" > "$of/reviewed"
+  record "$when" "$who" "$kind" "$id" "$verdict" review
+  # Nobody merges an inception, so the review is the last word on it.
+  [ "$kind" = construction ] || rm -f "$of/delivered"
+  notify "$slug #$id: the review $word. $(summary) $url"
+}
+
 # sotaispace's own repository is not a project, even when another clone of it is here.
 self="$(find_remote "$WORKSPACE" && echo "$host/$slug" | tr '[:upper:]' '[:lower:]')"
 
@@ -655,6 +729,7 @@ run_lane() {
       if ! alive; then
         notify_daily "$m does not respond. The work waits for it, or goes on with other models."; continue
       fi
+      if [ "$m" = "$STRONG_MODEL" ] && within_hours "$REVIEW_HOURS"; then each_project review_project "$@"; fi
       each_project run_project "$@" && did=1
     done
     [ "$DRY" = 0 ] || return 0

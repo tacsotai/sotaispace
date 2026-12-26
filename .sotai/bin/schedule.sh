@@ -53,6 +53,9 @@ slots() {
 if [ "${1:-}" = "--show" ]; then
   if [ "$minutes" = 1440 ]; then how="every day at $RUN_AT"; else how="every $every, counted from $RUN_AT"; fi
   echo "sotaispace runs $how, ${zone:-system} time. Next start: $(slots next)"
+  if [ -n "${STRONG_MODEL:-}" ] && [ "$minutes" -gt 60 ]; then
+    echo "Note: $STRONG_MODEL reviews only during ${REVIEW_HOURS:-06:00-08:00}. With RUN_EVERY=\"$every\", no run may start then. Use 1h or less." >&2
+  fi
   exit 0
 fi
 

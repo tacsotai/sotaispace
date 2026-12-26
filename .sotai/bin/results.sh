@@ -1,9 +1,10 @@
-# How well each model does: what it finished or got stuck on, and what the developer said.
+# How well each model does: what it finished or got stuck on, and what the review said.
 # Sourced by run.sh. Works with bash 3.2.
 #
 # results.tsv has one line for each verdict: when the work was handed in (seconds),
-# model, project, phase, issue, pass or fail, and who says so (developer, or run,
-# for a model that got stuck). A later verdict on the same work replaces an earlier one.
+# model, project, phase, issue, pass or fail, and who says so (review, developer, or
+# run, for a model that got stuck). A later verdict on the same work replaces an
+# earlier one, so the developer has the last word.
 RESULTS="$SOTAI/results.tsv"
 
 # record <time> <model> <phase> <issue> <pass|fail> <by>: for the project in $name
@@ -23,20 +24,30 @@ failures() {
 }
 
 # rate <model> <project> <phase>: "<passed> <all>" of its latest results. Old ones do
-# not count.
+# not count, so a model that lost a kind of work gets another chance later.
 rate() {
   verdicts | awk -F '\t' -v m="$1" -v p="$2" -v h="$3" -v since="$(($(date +%s) - ${RATE_DAYS:-14} * 86400))" \
       '$2 == m && $3 == p && $4 == h && $1 >= since { print $6 }' \
     | tail -n "${RATE_RESULTS:-10}" | awk '$1 == "pass" { ok++ } END { print ok + 0, NR }'
 }
 
+# good_enough <model> <project> <phase>: is its success rate high enough? With few
+# results, nobody knows yet, so it may go on.
+good_enough() {
+  local ok all
+  read -r ok all <<< "$(rate "$@")"
+  [ "$all" -lt "${RATE_MIN:-5}" ] || [ $((ok * 100)) -ge $((${PASS_RATE:-70} * all)) ]
+}
+
 # show_results: the success rate of each model, for the developer
 show_results() {
-  local m p h ok all
+  local m p h ok all note
   [ -s "$RESULTS" ] || { echo "There are no results yet."; return; }
   while IFS='	' read -r m p h; do
     read -r ok all <<< "$(rate "$m" "$p" "$h")"
     [ "$all" -gt 0 ] || continue
-    echo "$m, $h in $p: $ok of $all passed ($((ok * 100 / all))%)"
+    note=""
+    [ -z "${STRONG_MODEL:-}" ] || good_enough "$m" "$p" "$h" || note=", now done by others"
+    echo "$m, $h in $p: $ok of $all passed ($((ok * 100 / all))%)$note"
   done <<< "$(cut -f 2-4 "$RESULTS" | sort -u)"
 }

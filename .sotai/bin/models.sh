@@ -1,4 +1,6 @@
 # Model definitions. Sourced through settings.sh. Works with bash 3.2.
+# shellcheck source=hours.sh
+source "$SOTAI/bin/hours.sh"
 MODELS=""
 
 # model <name> <whole|step> <health URL or -> <command ...>
@@ -35,11 +37,19 @@ phase_models() {
   esac
 }
 
+# workers <phase>: the models that share its work. The strong model is not one of
+# them, unless it is the only one: it gets what they cannot do.
+workers() {
+  local m out=""
+  for m in $(phase_models "$1"); do [ "$m" = "${STRONG_MODEL:-}" ] || out="$out $m"; done
+  echo "${out:-${STRONG_MODEL:-}}"
+}
+
 # lanes: one line for each server, with the models in use there. Models on the same
 # server take turns; the others work at the same time.
 lanes() {
   local m seen=" "
-  for m in $INCEPTION_MODELS $CONSTRUCTION_MODELS $OPERATION_MODELS; do
+  for m in $INCEPTION_MODELS $CONSTRUCTION_MODELS $OPERATION_MODELS ${STRONG_MODEL:-}; do
     case "$seen" in *" $m "*) continue ;; esac
     seen="$seen$m "
     use_model "$m"
@@ -57,5 +67,13 @@ check_models() {
     for m in ${!v}; do
       case " $MODELS " in *" $m "*) ;; *) echo "config.env: $v names an unknown model: $m" >&2; return 1 ;; esac
     done
+  done
+  [ -n "${STRONG_MODEL:-}" ] || return 0
+  case " $MODELS " in *" $STRONG_MODEL "*) ;; *) echo "config.env: STRONG_MODEL names an unknown model: $STRONG_MODEL" >&2; return 1 ;; esac
+  v="MODEL_MODE_$STRONG_MODEL"
+  [ "${!v}" = whole ] || { echo "config.env: STRONG_MODEL must be a whole model: $STRONG_MODEL" >&2; return 1; }
+  check_hours "${REVIEW_HOURS:-06:00-08:00}" || { echo "config.env: REVIEW_HOURS must be a range such as 06:00-08:00: $REVIEW_HOURS" >&2; return 1; }
+  for v in "HAND_OVER_AFTER=${HAND_OVER_AFTER:-2}" "PASS_RATE=${PASS_RATE:-70}" "RATE_MIN=${RATE_MIN:-5}" "RATE_RESULTS=${RATE_RESULTS:-10}" "RATE_DAYS=${RATE_DAYS:-14}"; do
+    [[ "${v#*=}" =~ ^[1-9][0-9]*$ ]] || { echo "config.env: ${v%%=*} must be a whole number above 0: ${v#*=}" >&2; return 1; }
   done
 }
