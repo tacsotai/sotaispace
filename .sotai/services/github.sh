@@ -74,6 +74,8 @@ pr_text() {
     --jq '"# Pull request \(.number) (\(.state | ascii_downcase)\(if .isDraft then ", draft" else "" end), branch \(.headRefName)): \(.title)\n\n\(.body)"'
 }
 
+pr_state() { gh api "repos/$slug/pulls/$1" --jq 'if .merged_at then "merged" else .state end'; }
+
 comment_file() { gh api "repos/$slug/issues/$1/comments" -F "body=@$2" --silent; }
 comment_pr() { comment_file "$1" "$2"; }
 create_issue() { gh issue create -R "$slug" --label construction --title "$1" --body-file "$2"; }
