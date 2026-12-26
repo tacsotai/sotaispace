@@ -2,19 +2,22 @@
 # One run: inception, construction, and operation for every project.
 #   run.sh [--dry-run] [project ...]
 #   run.sh --scheduled
+#   run.sh --results
 # Without project names, it goes through every git repository in the workspace.
 # Every model works at the same time as the others, on another project: a project has
 # one clone and one staging environment, so only one task goes on there. The run ends
 # when no model finds anything to do.
 # With --scheduled, work that stopped with an error rests for an hour; schedule.sh uses this.
+# With --results, it only prints the success rate of each model.
 # All state lives on the issues and pull requests, so it can be stopped and started at any time.
 set -uo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE="$(dirname "$SOTAI")"
-DRY=0; SCHEDULED=0
+DRY=0; SCHEDULED=0; SHOW=0
 case "${1:-}" in
   --dry-run) DRY=1; shift ;;
   --scheduled) SCHEDULED=1; shift ;;
+  --results) SHOW=1; shift ;;
 esac
 
 [ -f "$SOTAI/config.env" ] || { echo "Run .sotai/bin/install.sh first." >&2; exit 1; }
@@ -25,9 +28,12 @@ esac
 source "$SOTAI/bin/settings.sh"
 # shellcheck source=judge.sh
 source "$SOTAI/bin/judge.sh"
+# shellcheck source=results.sh
+source "$SOTAI/bin/results.sh"
 check_models || exit 1
 # Dates in logs and reports follow the schedule's time zone.
 [ -n "${TIMEZONE:-}" ] && export TZ="$TIMEZONE"
+[ "$SHOW" = 0 ] || { show_results; exit; }
 
 MARKER='<!-- sotai:inception -->'
 ANSWER='<!-- sotai:answer -->'
@@ -134,6 +140,15 @@ collect_comments() {
   printf '%s' "$old" > "$work/comments.old.md"
 }
 
+# judged <pass|fail> <work folder>: the developer's own verdict on what was handed in.
+judged() {
+  local at="${2##*/}" mine="$2/delivered-$lane"
+  # Two models may notice at the same moment. Only one can move the file.
+  mv "$2/delivered" "$mine" 2>/dev/null || return 0
+  record "$(sed -n 1p "$mine")" "$(sed -n 2p "$mine")" "${at%-*}" "${at##*-}" "$1" developer
+  rm -f "$mine"
+}
+
 # start_change <number>: did the developer approve the issue again to have its open
 # pull request changed? The plan of the first round, with every step checked, would
 # then pass for finished work, so put it aside. Do this once for each approval: a run
@@ -153,6 +168,7 @@ start_change() {
   answers="$(pr_comments_with "${url##*/}" "$ANSWER")" || return 1
   collect_comments "${url##*/}" || return 1
   log "$slug: the developer asked for a change of $url"
+  judged fail "$work"
   if [ -e "$work/plan.md" ]; then mv "$work/plan.md" "$work/plan.old.md" || return 1; fi
   rm -f "$work/stuck"
   printf '%s\n' "$approved" "$url" "$head" ${answers:+"$answers"} > "$work/change"
@@ -376,9 +392,13 @@ run_task() {
   fi
   log "$m is stuck"
   echo "$m" >> "$work/stuck"
+  [ "$phase" = operation ] || record "$(date +%s)" "$m" "$phase" "$id" fail run
   if [ -n "$(takers "$phase" "$id")" ]; then result=handed
   else result=exhausted; rm -f "$work/stuck"; fi
 }
+
+# deliver <number> <URL>: keep who handed this in, for the success rate
+deliver() { printf '%s\n' "$(date +%s)" "$m" "$2" > "$work/delivered"; }
 
 summary() { head -n 1 "$work/report.md" 2>/dev/null | sed 's/^#* *//' | cut -c 1-300; }
 
@@ -432,12 +452,14 @@ run_inception() {
 }
 
 run_construction() {
-  local open
+  local open url
   run_task construction "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ]; then
     unapprove "$1"
-    notify "$slug #$1: the pull request is ready to review. $(summary) $(ready_pr "$1")"
+    url="$(ready_pr "$1" | head -n 1)"
+    deliver "$1" "$url"
+    notify "$slug #$1: the pull request is ready to review. $(summary) $url"
   else
     if [ "$result" = exhausted ] && [ ! -s "$work/report.md" ]; then
       open="$(ready_pr "$1" | head -n 1)"
@@ -463,6 +485,18 @@ finish_inception() {
   [ "$DRY" = 1 ] && return
   close_issue "$n" "All construction issues are closed." \
     && notify "$slug #$n is complete. $(issue_url "$n")"
+}
+
+# settle: what did the developer do with the pull requests that were handed in?
+settle() {
+  local f
+  for f in "$SOTAI/work/$name"/construction-*/delivered; do
+    [ -s "$f" ] || continue
+    case "$(pr_state "$(sed -n '3s,.*/,,p' "$f")" 2>/dev/null)" in
+      merged) judged pass "${f%/delivered}" ;;
+      closed) judged fail "${f%/delivered}" ;;
+    esac
+  done
 }
 
 # find_tasks: set tasks to what the model $m may do in this project now, one
@@ -533,6 +567,7 @@ run_project() {
   fi
   [ "$(cat "$wanted" 2>/dev/null)" = "$m" ] && rm -f "$wanted"
   for n in $inceptions; do finish_inception "$n"; done
+  [ "$DRY" = 1 ] || settle
 
   result=retry
   while read -r phase id <&4; do
