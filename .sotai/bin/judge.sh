@@ -7,7 +7,7 @@
 judge() {
   local commits prompt answer reason
   verdict=unknown
-  commits="$(git -C "$dir" log --stat --format='%h %s' ${3:+"$3.."}"refs/heads/sotai/$id" -- 2>/dev/null | head -n 40)"
+  commits="$(git -C "$dir" log --stat --format='%h %s' ${3:+"$3.."}"refs/heads/sotai/$on" -- 2>/dev/null | head -n 40)"
   prompt="You judge whether a coding agent is moving forward. Judge only its latest session.
 
 - progress: a step was really completed, files changed in a way that serves the plan, or a command or a source confirmed a new fact

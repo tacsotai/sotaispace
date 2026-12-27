@@ -2,7 +2,8 @@
 # Simple commands for the Git service, the same for each one, so that a small model
 # does not have to remember gh or glab. run.sh puts the list for the phase into the
 # prompt. Merging and approving are left out on purpose: only the developer does that.
-#   hub.sh help [inception|construction|operation]
+#   hub.sh help [inception|part|construction|operation]
+# A part is a construction issue on the branch of its inception issue.
 set -uo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE="$(dirname "$SOTAI")"
@@ -18,6 +19,9 @@ help() {
     echo "$me create-issue \"<title>\" <file>   check the text in the file, and create a construction issue from it"
     echo "$me end-inception <number> <file>   post the closing comment on the inception issue" ;;
   esac
+  case "${1:-all}" in part|all)
+    echo "$me built <file>                    say that this construction issue is built. The file holds the comment for it" ;;
+  esac
   case "${1:-all}" in construction|all)
     echo "$me open-pr \"<title>\" <file>        open the pull request of your branch, or update its title and description"
     echo "$me answer <file>                   answer the developer on the pull request of your branch"
@@ -26,7 +30,7 @@ help() {
     echo "$me draft                           turn that pull request into a draft"
     echo "$me ready                           mark it ready" ;;
   esac
-  case "${1:-all}" in inception|construction|all)
+  case "${1:-all}" in inception|part|construction|all)
     echo "$me comment <number> <file>         comment on an issue" ;;
   esac
   echo "<file> is a file you wrote before, with the text in Markdown. Never put the text itself on the command line."
@@ -54,8 +58,21 @@ connect() {
 
 # with_line <file> <line>: the file's path, or a copy that also has the line
 with_line() {
-  if grep -qF -- "$2" "$1"; then echo "$1"; return; fi
-  { cat "$1"; printf '\n\n%s\n' "$2"; } > "$tmp/text" && echo "$tmp/text"
+  if grep -qE -- "$2([^0-9]|\$)" "$1"; then echo "$1"; return; fi
+  { cat "$1"; printf '\n\n%s\n' "$2"; } > "$tmp/text.new" && mv "$tmp/text.new" "$tmp/text" && echo "$tmp/text"
+}
+
+# with_closes <file>: the same with a line for each issue that merging closes: the one
+# of the branch, and the construction issues built on it
+with_closes() {
+  local file n parts
+  file="$(with_line "$1" "Closes #$id")" || return 1
+  parts="$(linked_issues "$id")" || return 1
+  for n in $parts; do
+    is_built "$n"
+    case $? in 0) file="$(with_line "$file" "Closes #$n")" || return 1 ;; 2) return 1 ;; esac
+  done
+  echo "$file"
 }
 
 show_comments() {
@@ -82,9 +99,12 @@ tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
 case "$command" in
-  open-pr|answer|finish|checks|draft|ready)
+  open-pr|answer|finish|checks|draft|ready|built)
     branch="${SOTAI_BRANCH:-$(git symbolic-ref --short -q HEAD)}"
-    case "$branch" in sotai/*) id="${branch#sotai/}" ;; *) fail "this works only for the branch sotai/<issue number>." ;; esac ;;
+    case "$branch" in sotai/*) id="${branch#sotai/}" ;; *) fail "this works only for the branch sotai/<issue number>." ;; esac
+    issue="${SOTAI_ISSUE:-$id}"
+    if [ "$command" = built ]; then [ "$issue" != "$id" ] || fail "this issue gets its own pull request. Use: $me open-pr \"<title>\" <file>"
+    else [ "$issue" = "$id" ] || fail "other issues are built on this branch too, and the pull request comes after the last one. When #$issue is built, use: $me built <file>"; fi ;;
 esac
 
 case "$command" in
@@ -123,10 +143,19 @@ case "$command" in
     pushed="$(git -C "$dir" ls-remote origin "refs/heads/$branch" | cut -f 1)"
     [ -n "$pushed" ] && [ "$pushed" = "$(git -C "$dir" rev-parse -q --verify "refs/heads/$branch")" ] \
       || fail "the commits of $branch are not pushed yet. First run: git push origin $branch"
-    file="$(with_line "$2" "Closes #$id")"
+    file="$(with_closes "$2")" || fail "could not read which issues are built. Try again later."
     n="$(open_pr "$id")" || fail "could not look for the pull request. Try again later."
     if [ -n "$n" ]; then update_pr "$n" "$1" "$file" || fail "could not update pull request $n."; echo "Updated pull request $n."
     else create_pr "$branch" "$1" "$file" || fail "could not open the pull request."; fi ;;
+  built)
+    need $# 1 1; text_file "$1"; connect
+    left="$(left_behind "$dir" "$id")"
+    [ -n "$(git -C "$dir" log --format=%s "origin/$default_branch..refs/heads/$branch" 2>/dev/null | grep -E "#$issue([^0-9]|\$)")" ] || left="$left
+No commit on $branch names #$issue. Build it first. If nothing has to be built, say why in a comment, and end with the status blocked."
+    [ -z "$left" ] || fail "the issue is not built yet. Do this, then run this again: $left"
+    comment_file "$issue" "$(with_line "$1" '<!-- sotai:built -->')" || fail "could not comment on issue #$issue."
+    if [ -d "${SOTAI_WORK:-}" ]; then cp "$1" "$SOTAI_WORK/report.md"; echo done > "$SOTAI_WORK/status"; fi
+    echo "Issue #$issue is built. Stop now." ;;
   answer)
     need $# 1 1; text_file "$1"; connect; n="$(my_pr)" || exit 1
     left="$(left_behind "$dir" "$id")"

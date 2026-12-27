@@ -7,6 +7,9 @@
 # Every model works at the same time as the others, on another project: a project has
 # one clone and one staging environment, so only one task goes on there. The run ends
 # when no model finds anything to do.
+# The developer approves an inception issue. Its construction issues are then built one
+# after the other on one branch, sotai/<inception issue>, and end in one pull request.
+# A construction issue that is approved by itself gets its own branch and pull request.
 # With --scheduled, work that stopped with an error rests for an hour; schedule.sh uses this.
 # With --results, it only prints the success rate of each model.
 # All state lives on the issues and pull requests, so it can be stopped and started at any time.
@@ -40,6 +43,7 @@ REVIEW_HOURS="${REVIEW_HOURS:-06:00-08:00}"
 MARKER='<!-- sotai:inception -->'
 ANSWER='<!-- sotai:answer -->'
 REVIEW='<!-- sotai:review -->'
+REDO='<!-- sotai:redo -->'   # is_built in services.sh looks for it
 lane=""; session=""
 
 log() { echo "[$(date '+%F %T')] ${lane:+$lane: }$*"; }
@@ -71,7 +75,8 @@ while ! mkdir "$LOCK" 2>/dev/null; do
 done
 echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
-mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle"
+mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle" "$LOCK/reviews"
+echo 0 > "$LOCK/news"
 # Keep a Mac from idle sleep during the run. Closing the lid still puts it to sleep.
 # In a subshell of its own, or the last wait would wait for it too.
 if [ "$DRY" = 0 ] && command -v caffeinate >/dev/null; then (caffeinate -i -w $$ >/dev/null 2>&1 &); fi
@@ -90,13 +95,22 @@ inception_done() {
   [ -n "$out" ]
 }
 
-# waiting_for <number>: open issues named in its "Depends on:" line, also when the
-# line is bold: overlooking one would start the work too early
+# parent_of <number>: the inception issue that a construction issue names, if any
+parent_of() {
+  local body
+  body="$(issue_body "$1")" || return 1
+  printf '%s\n' "$body" | tr -d '\r' | sed -n 's/^Inception: #\([0-9][0-9]*\).*/\1/p' | head -n 1
+}
+
+# waiting_for <number> [built ...]: open issues named in its "Depends on:" line, except
+# those built on the same branch. Also when the line is bold: overlooking one would
+# start the work too early
 waiting_for() {
   local deps dep state
-  deps="$(issue_body "$1")" || return 1
+  deps="$(issue_body "$1")" || return 1; shift
   deps="$(echo "$deps" | grep -iE '^[^[:alnum:]]*Depends on[^[:alnum:]]*:' | grep -oE '#[0-9]+' | tr -d '#')"
   for dep in $deps; do
+    case " $* " in *" $dep "*) continue ;; esac
     state="$(issue_state "$dep")" || return 1
     [ "$state" = closed ] || printf '#%s ' "$dep"
   done
@@ -146,14 +160,40 @@ collect_comments() {
   printf '%s' "$old" > "$work/comments.old.md"
 }
 
+# The file delivered says who handed in the work in this folder: the time, the model,
+# and the URL. For a construction issue on the branch of its inception issue, the fourth
+# line is "part <inception issue>". For the pull request of an inception issue, the
+# lines from the fourth on are the results it stands for: "<issue> <model> <time>".
+
+# results_in <delivered file> <issue>: those results, also when there is only one
+results_in() {
+  local rows
+  rows="$(sed '1,3d' "$1" | grep '^[0-9]')"
+  echo "${rows:-$2 $(sed -n 2p "$1") $(sed -n 1p "$1")}"
+}
+
 # judged <pass|fail> <work folder>: the developer's own verdict on what was handed in.
-# It replaces the one of the review.
+# It replaces the one of the review. A request for a change fails the issues in which
+# the review found problems. When that is not known, one request must not count against
+# every issue, so each model fails once. The other results wait in the file kept, until
+# the changed pull request is merged.
 judged() {
-  local at="${2##*/}" mine="$2/delivered-$lane"
+  local at="${2##*/}" mine="$2/delivered-$lane" kind id issue who when bad seen=" "
   # Two models may notice at the same moment. Only one can move the file.
   mv "$2/delivered" "$mine" 2>/dev/null || return 0
-  record "$(sed -n 1p "$mine")" "$(sed -n 2p "$mine")" "${at%-*}" "${at##*-}" "$1" developer
-  rm -f "$mine"
+  kind="${at%-*}"; id="${at##*-}"; bad=" $(cat "$2/failed" 2>/dev/null | tr '\n' ' ')"
+  rm -f "$2/kept"
+  while read -r issue who when; do
+    if [ "$1" = pass ]; then record "$when" "$who" "$kind" "$issue" pass developer "$id"; continue; fi
+    case "$bad" in *" $issue "*) ;; *) [ "$issue" = "$id" ] || echo "$issue $who $when" >> "$2/kept" ;; esac
+    if [ -n "${bad// /}" ]; then
+      case "$bad" in *" $issue "*) record "$when" "$who" "$kind" "$issue" fail developer "$id" ;; esac
+    else
+      case "$seen" in *" $who "*) continue ;; esac
+      seen="$seen$who "; record "$(sed -n 1p "$mine")" "$who" "$kind" "$id" fail developer
+    fi
+  done <<< "$(results_in "$mine" "$id")"
+  rm -f "$mine" "$2/failed"
 }
 
 # start_change <number>: did the developer approve the issue again to have its open
@@ -183,11 +223,12 @@ start_change() {
 
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
-  local prompt asked open="" ended_with
+  local prompt asked open="" ended_with commands="$1" part=0
+  [ "$1" = construction ] && [ "$on" != "$id" ] && { part=1; commands=part; }
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
   # The pull request of a first round is open, but the agent did not say it is done.
   # With all rules again, a small model starts over and reads around for a long time.
-  [ "$1" = construction ] && [ ! -s "$work/change" ] && open="$(ready_pr "$id" | head -n 1)"
+  [ "$1" = construction ] && [ "$part" = 0 ] && [ ! -s "$work/change" ] && open="$(ready_pr "$id" | head -n 1)"
   if [ -n "$open" ]; then
     prompt="The pull request for this issue is open: $open
 An earlier session did the work, but did not say that it is finished. Only that is left for you.
@@ -199,6 +240,15 @@ Work one step at a time, as $SOTAI/steps.md describes. Do one step in this sessi
   fi
   [ "$1" = inception ] && [ -s "$work/check.txt" ] && prompt="$prompt
 The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
+  if [ "$part" = 1 ]; then
+    prompt="$prompt
+This issue is one part of inception issue #$on. All its parts are built on the branch sotai/$on. Do section 1 and 2 of the construction rules for this issue only, then use the command built. Do not deploy, and open no pull request: that comes after the last part."
+    [ -s "$work/findings.md" ] && prompt="$prompt
+It was built before, but the review found problems. Read $work/findings.md before anything else, and fix what it says with new commits. The plan must cover each point. plan.old.md is from before the review."
+  elif [ "$1" = construction ] && [ "$stack" = 1 ] && [ ! -s "$work/change" ] && [ -z "$open" ]; then
+    prompt="$prompt
+This is an inception issue. All its construction issues are built on the branch sotai/$on: $(echo $parts | sed 's/[0-9][0-9]*/#&/g'). Do not build them again. Read what was reported on each of them, then do sections 3 and 4 of the construction rules for all of them together: test the whole, and open one pull request."
+  fi
   if [ "$1" = construction ] && [ -s "$work/change" ]; then
     # A long text would push the rules out of a small model's context.
     asked="It is in $work/comments.md. Read that file before anything else."
@@ -220,21 +270,22 @@ Phase: $1
 Task: $2
 Project: $slug, in $dir
 Default branch: $default_branch
+$([ "$1" != construction ] || echo "Your branch: sotai/$on")
 Git service: $service on $host
 Work folder: $work
 Other projects in the workspace:
 ${others:-none}
 
 Use these commands for issues and pull requests. They know the project and need no other options:
-$(bash "$SOTAI/bin/hub.sh" help "$1")"
+$(bash "$SOTAI/bin/hub.sh" help "$commands")"
   # The hooks in hooks/ read these. The git settings hold for this session only.
   local branch="" project_git
-  [ "$1" = construction ] && branch="sotai/$id"
+  [ "$1" = construction ] && branch="sotai/$on"
   project_git="$(cd "$dir" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" || return 1
   # perl's alarm stands in for timeout(1), which macOS does not have
   # In the background, so that a signal to stop reaches it at once.
   (export SOTAI SOTAI_DIR="$dir" SOTAI_PROJECT_GIT="$project_git" SOTAI_SLUG="$slug" SOTAI_SERVICE="$service" \
-      SOTAI_BRANCH="$branch" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
+      SOTAI_BRANCH="$branch" SOTAI_ISSUE="$id" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
       GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$SOTAI/hooks/git"
     cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
     "${SESSION_TIMEOUT:-7200}" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1 &
@@ -244,9 +295,9 @@ $(bash "$SOTAI/bin/hub.sh" help "$1")"
   return "$ended_with"
 }
 
-# progress <id>: changes when there is a new commit or the checklist moves
+# progress: changes when there is a new commit or the checklist moves
 progress() {
-  git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$1"
+  git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$on"
   grep -E '^[[:space:]]*- \[[ xX]\]' "$work/plan.md" 2>/dev/null
 }
 
@@ -300,7 +351,12 @@ answered_and_pushed() {
 finished() {
   case "$1" in
     inception) inception_done "$2" && check_inception "$2" ;;
-    construction) if [ -z "$3" ]; then answered_and_pushed "$2"; return; fi
+    construction)
+      if [ "$on" != "$2" ]; then
+        is_built "$2" || return
+        [ -z "$(left_behind "$dir" "$on")" ]; return
+      fi
+      if [ -z "$3" ]; then answered_and_pushed "$2"; return; fi
       [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] && changed "$2" ;;
     operation) [ "$3" = done ] && [ -s "$work/report.md" ] ;;
   esac
@@ -325,7 +381,7 @@ takers() {
 }
 takes() { case " $(takers "$2" "$3") " in *" $1 "*) return 0 ;; esac; return 1; }
 
-# run_task <phase> <id> <task>: let the model $m try it. Sets result:
+# run_task <phase> <id> <task>: let the model $m try it, on the branch sotai/$on. Sets result:
 #   done       the result exists
 #   blocked    the model asked the developer for something, in a comment
 #   handed     the model may not go on, and another one takes over
@@ -350,7 +406,7 @@ run_task() {
     esac
   fi
 
-  if [ "$phase" = construction ]; then
+  if [ "$phase" = construction ] && [ "$on" = "$id" ]; then
     start_change "$id" || { reason="Could not read its pull request. "; return; }
     # The request for a change counts as a failure, and that may be one too many.
     takes "$m" "$phase" "$id" || { result=handed; return; }
@@ -363,8 +419,8 @@ run_task() {
       log "$m does not respond"
       reason="$m does not respond. "; return
     fi
-    n=$((n + 1)); before="$(progress "$id")"; rm -f "$work/status"
-    commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$id" || git -C "$dir" rev-parse HEAD)"
+    n=$((n + 1)); before="$(progress)"; rm -f "$work/status"
+    commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$on" || git -C "$dir" rev-parse HEAD)"
     echo "=== $(date '+%F %T') $m, session $n" >> "$work/agent.log"
     size="$(($(wc -c < "$work/agent.log")))"
     run_session "$phase" "$task"; rc=$?
@@ -378,8 +434,8 @@ run_task() {
     # that its pull request is finished.
     if [ "$mode" = whole ] && [ "$phase" = construction ]; then
       case "$status" in
-        done) [ -s "$work/change" ] && steps=2 ;;
-        '') [ -n "$(ready_pr "$id")" ] && steps=2 ;;
+        done) if [ -s "$work/change" ] || [ "$on" != "$id" ]; then steps=2; fi ;;
+        '') [ "$on" = "$id" ] && [ -n "$(ready_pr "$id")" ] && steps=2 ;;
       esac
     fi
     [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
@@ -388,7 +444,7 @@ run_task() {
       log "session $n ended with exit $rc"
       if ! alive; then reason="$m does not respond. "; return; fi
     fi
-    moved=moved; [ "$(progress "$id")" = "$before" ] && moved=still
+    moved=moved; [ "$(progress)" = "$before" ] && moved=still
     if [ "$mode" = step ] && [ "${JUDGE_MODE:-off}" != off ] && { [ "$rc" = 0 ] || [ "$rc" = 142 ]; }; then
       judge "$m" "$n" "$commit" "$size" "$moved"
       if [ "$JUDGE_MODE" = act ]; then
@@ -417,10 +473,30 @@ run_task() {
 # deliver <number> <URL>: keep who handed this in, for the review and the success
 # rate. The strong model is not rated. Sets later, what to add to the notification.
 deliver() {
-  later=""
-  rm -f "$work/delivered" "$work/reviewed"
-  [ "$m" != "$STRONG_MODEL" ] || return 0
-  printf '%s\n' "$(date +%s)" "$m" "$2" > "$work/delivered"
+  local f at rows="" now
+  later=""; now="$(date +%s)"
+  rm -f "$work/delivered" "$work/reviewed" "$work/failed" "$work/findings.md"
+  if [ "$on" != "$1" ]; then
+    [ "$m" = "$STRONG_MODEL" ] || printf '%s\n' "$now" "$m" "$2" "part $on" > "$work/delivered"
+    return
+  fi
+  # The pull request of an inception issue stands for everything built on its branch.
+  for f in "$SOTAI/work/$name"/construction-*/delivered; do
+    [ "$(sed -n 4p "$f" 2>/dev/null)" = "part $1" ] || continue
+    at="${f%/delivered}"
+    rows="$rows${at##*-} $(sed -n 2p "$f") $(sed -n 1p "$f")
+"
+    rm -f "$f" "$at/reviewed"
+  done
+  if [ -s "$work/change" ]; then
+    rows="$rows$(cat "$work/kept" 2>/dev/null)"; rows="${rows:+$rows
+}"
+    [ "$m" = "$STRONG_MODEL" ] || rows="$rows$1 $m $now
+"
+    [ "$m" != "$STRONG_MODEL" ] || touch "$work/reviewed"   # not by itself
+  fi
+  [ -n "$rows" ] || [ "$m" != "$STRONG_MODEL" ] || return 0
+  { printf '%s\n' "$now" "$m" "$2"; printf '%s' "$rows"; } > "$work/delivered"
   [ -z "$STRONG_MODEL" ] || later=" $STRONG_MODEL reviews it at $REVIEW_HOURS."
 }
 
@@ -434,7 +510,7 @@ unapprove() {
 # check_errors: what the check found and no model fixed, for a comment
 check_errors() {
   [ -s "$work/check.txt" ] || return 0
-  printf '\n\nDo not approve the construction issues yet. These errors are left:\n\n%s' "$(sed 's/^error: /- /' "$work/check.txt")"
+  printf '\n\nNothing is built before these errors are fixed:\n\n%s' "$(sed 's/^error: /- /' "$work/check.txt")"
 }
 
 # report_unconfirmed <number>: tell the developer what the check could not confirm.
@@ -443,7 +519,7 @@ report_unconfirmed() {
   local found
   found="$(grep '^warning: ' "$work/checked.txt" 2>/dev/null | sed 's/^warning: /- /')"
   [ -n "$found" ] || return 0
-  comment_issue "$1" "Before you approve, look at what the check could not confirm. A name that the project does not mention is the agent's own choice:
+  comment_issue "$1" "The work goes on, but the check could not confirm this. A name that the project does not mention is the agent's own choice. If you do not agree, remove the label approve, and say so here:
 
 $found" || log "could not comment on #$1"
 }
@@ -460,8 +536,9 @@ unfinished() {
     comment_issue "$1" "No configured model could finish this. $(summary)$(check_errors)" \
       || log "could not comment on #$1"
   }
-  unapprove "$1"
-  notify "$slug #$1 needs you: $(summary) Label it approve again to retry. $(issue_url "$1")"
+  # The approval of an inception issue covers its parts, so the work on all of them stops.
+  unapprove "$on"
+  notify "$slug #$1 needs you: $(summary) Label #$on approve again to go on. $(issue_url "$1")"
 }
 
 run_inception() {
@@ -471,7 +548,7 @@ run_inception() {
   if [ "$result" = done ]; then
     report_unconfirmed "$1"
     deliver "$1" "$(issue_url "$1")"
-    notify "$slug #$1: construction issues are ready to approve.$later $(summary) $(issue_url "$1")"
+    notify "$slug #$1: the construction issues exist, and the work on them starts.$later $(summary) $(issue_url "$1")"
   else
     unfinished "$1"
   fi
@@ -481,6 +558,10 @@ run_construction() {
   local open url later
   run_task construction "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
+  if [ "$result" = done ] && [ "$on" != "$1" ]; then
+    deliver "$1" "$(issue_url "$1")"
+    log "$slug: #$1 is built on sotai/$on"; return
+  fi
   if [ "$result" = done ]; then
     unapprove "$1"
     url="$(ready_pr "$1" | head -n 1)"
@@ -517,7 +598,7 @@ finish_inception() {
 settle() {
   local f
   for f in "$SOTAI/work/$name"/construction-*/delivered; do
-    [ -s "$f" ] || continue
+    [ -s "$f" ] && ! grep -q '^part ' "$f" || continue
     case "$(pr_state "$(sed -n '3s,.*/,,p' "$f")" 2>/dev/null)" in
       merged) judged pass "${f%/delivered}" ;;
       closed) judged fail "${f%/delivered}" ;;
@@ -525,31 +606,63 @@ settle() {
   done
 }
 
+# add_construction <number> <branch number> [built ...]: a task, unless it has to wait
+add_construction() {
+  local n="$1" on="$2" waits; shift 2
+  rested "construction-$n" && takes "$m" construction "$n" || return 0
+  if ! waits="$(waiting_for "$n" "$@")"; then log "$slug: could not read what #$n depends on"
+  elif [ -n "$waits" ]; then log "$slug: #$n waits for $waits"
+  else tasks="${tasks}construction $n $on
+"; fi
+}
+
+# find_parts <inception issue>: what is next on its branch: the construction issues that
+# are not built yet, or else the pull request. A new construction issue does not go into
+# a pull request that is open already.
+find_parts() {
+  local n="$1" i linked open built="" left=""
+  linked="$(linked_issues "$n" | sort -n; exit "${PIPESTATUS[0]}")" && open="$(open_pr "$n")" \
+    || { log "$slug: could not read the construction issues of #$n"; return; }
+  if [ -z "$open" ]; then
+    for i in $linked; do
+      is_built "$i"
+      case $? in
+        0) built="$built $i" ;;
+        1) left="$left $i" ;;
+        *) log "$slug: could not read #$i"; return ;;
+      esac
+    done
+    for i in $left; do add_construction "$i" "$n" $built; done
+    [ -z "$left" ] && [ -n "$built" ] || return 0
+    # A review that goes on may still send one of them back.
+    [ -z "$(ls "$LOCK/reviews" | grep -xF "$name-$n")" ] || { log "$slug: #$n waits for a review"; return; }
+  fi
+  add_construction "$n" "$n"
+}
+
 # find_tasks: set tasks to what the model $m may do in this project now, one
-# "<phase> <id>" on each line. Uses inceptions and constructions.
+# "<phase> <id> <branch number>" on each line. Uses inceptions and constructions.
 find_tasks() {
-  local n rc waits today
+  local n rc parent today
   tasks=""
   for n in $inceptions; do
-    rested "inception-$n" && takes "$m" inception "$n" || continue
     inception_done "$n"; rc=$?
     if [ "$rc" = 1 ] || { [ "$rc" = 0 ] && [ -e "$SOTAI/work/$name/inception-$n/unchecked" ]; }; then
-      tasks="${tasks}inception $n
+      rested "inception-$n" && takes "$m" inception "$n" && tasks="${tasks}inception $n $n
 "
-    fi
+    elif [ "$rc" = 0 ]; then find_parts "$n"; fi
   done
   for n in $constructions; do
-    rested "construction-$n" && takes "$m" construction "$n" || continue
-    if ! waits="$(waiting_for "$n")"; then log "$slug: could not read what #$n depends on"
-    elif [ -n "$waits" ]; then log "$slug: #$n waits for $waits"
-    else tasks="${tasks}construction $n
-"; fi
+    parent="$(parent_of "$n")" || { log "$slug: could not read #$n"; continue; }
+    # The approval of its inception issue covers it already.
+    [ -n "$parent" ] && printf '%s\n' "$inceptions" | grep -qx "$parent" && continue
+    add_construction "$n" "$n"
   done
   # Operation reports once a day, however often sotaispace runs.
   today="$(date +%F)"
   if grep -q '^## Production' "$dir/AGENTS.md" 2>/dev/null && rested "operation-$today" \
     && [ ! -e "$SOTAI/work/$name/operation-$today/reported" ] && takes "$m" operation "$today"; then
-    tasks="${tasks}operation $today
+    tasks="${tasks}operation $today -
 "
   fi
 }
@@ -569,7 +682,7 @@ run_operation() {
 # run_project: one task for the model $m, so that others get their turn in between.
 # Fails when it did nothing.
 run_project() {
-  local inceptions constructions tasks n phase id busy="$LOCK/projects/$name" wanted="$LOCK/wanted/$name" mine=1
+  local inceptions constructions tasks n phase id on stack parts busy="$LOCK/projects/$name" wanted="$LOCK/wanted/$name" mine=1
   if [ "$DRY" = 0 ]; then
     # Another model waits for this project, and it is that one's turn.
     if [ -n "$(find "$wanted" -mmin -10 2>/dev/null)" ] && [ "$(cat "$wanted" 2>/dev/null)" != "$m" ]; then return 1; fi
@@ -596,9 +709,11 @@ run_project() {
   [ "$DRY" = 1 ] || settle
 
   result=retry
-  while read -r phase id <&4; do
+  while read -r phase id on <&4; do
     [ -n "$phase" ] || continue
-    [ "$DRY" = 1 ] || echo "$phase $id" > "$busy/task"
+    [ "$DRY" = 1 ] || echo "$phase $id $on" > "$busy/task"
+    stack=0; parts=""
+    if [ "$phase" = construction ] && printf '%s\n' "$inceptions" | grep -qx "$id"; then stack=1; parts="$(linked_issues "$id" | sort -n)"; fi
     if [ "$phase" != operation ] && ! prepare; then
       notify_daily "$slug: skipped #$id, the clone has local changes, is not on the default branch, or cannot be updated."
       continue
@@ -613,35 +728,48 @@ run_project() {
     echo "$n" > "$wanted"
   fi
   rm -rf "$busy"
-  [ "$result" != retry ]
+  [ "$result" != retry ] || return 1
+  news
 }
 
 # review_project: let the strong model review what the others handed in, while they
 # work on. It gets its own checkout, and what it says goes to the pull request or the
 # issue. It changes nothing there: the developer decides.
 review_project() {
-  local f of
+  local f of part
   [ "$DRY" = 1 ] || settle
   for f in "$SOTAI/work/$name"/inception-*/delivered "$SOTAI/work/$name"/construction-*/delivered; do
     of="${f%/delivered}"
     [ -s "$f" ] && [ ! -e "$of/reviewed" ] && rested "daily-review-${of##*/}" || continue
     within_hours "$REVIEW_HOURS" || return 0
-    run_review "$of"
+    part="$(sed -n 's/^part //p' "$f")"
+    if [ -z "$part" ]; then run_review "$of"; continue; fi
+    # Not while the pull request is being made: that one gets a review of its own.
+    [ "$DRY" = 1 ] || touch "$LOCK/reviews/$name-$part"
+    grep -qx "construction $part $part" "$LOCK/projects/$name/task" 2>/dev/null || run_review "$of" "$part"
+    rm -f "$LOCK/reviews/$name-$part"
   done
 }
 
-# run_review <work folder of the work>
+# run_review <work folder of the work> [inception issue it is a part of]
 run_review() {
-  local clone="$dir" of="$1" at="${1##*/}" kind when who url ref what verdict word
-  local dir work id
-  kind="${at%-*}"; id="${at##*-}"
+  local clone="$dir" of="$1" part="${2:-}" at="${1##*/}" kind when who url ref what verdict word
+  local dir work id on stack=0 parts="" rows bad issue by at_time one to
+  kind="${at%-*}"; id="${at##*-}"; on="$id"
   { read -r when; read -r who; read -r url; } < "$of/delivered"
   log "$slug: review $at by $who"
   [ "$DRY" = 1 ] && return
   work="$SOTAI/work/$name/daily-review-$at"; dir="$work/tree"
   ref="origin/$default_branch"; what="the construction issues that came out of inception issue #$id"
-  [ "$kind" = construction ] && { ref="origin/sotai/$id"; what="pull request ${url##*/}, made for construction issue #$id"; }
-  mkdir -p "$work"; rm -f "$work/status" "$work/report.md" "$work/failed-$m"
+  [ "$kind" = construction ] && { ref="origin/sotai/$id"; what="pull request ${url##*/}, made for issue #$id"; }
+  rows="$(results_in "$of/delivered" "$id")"
+  if [ -n "$part" ]; then
+    ref="origin/sotai/$part"
+    what="construction issue #$id. It is built on the branch sotai/$part, together with others of inception issue #$part, and has no pull request yet. Review only the commits that name #$id in their first line"
+  elif [ "$rows" != "$id $who $when" ]; then
+    what="$what. It contains these construction issues: $(printf '%s\n' "$rows" | awk '{ printf "%s#%s", s, $1; s = ", " }')"
+  fi
+  mkdir -p "$work"; rm -f "$work/status" "$work/failed" "$work/report.md" "$work/failed-$m"
   git -C "$clone" fetch -q
   git -C "$clone" worktree remove --force "$dir" 2>/dev/null; rm -rf "$dir"; git -C "$clone" worktree prune
   if ! git -C "$clone" worktree add -q --detach "$dir" "$ref"; then
@@ -657,11 +785,35 @@ run_review() {
   fi
   # The developer may have decided, or asked for a change, in the meantime.
   [ "$(head -n 1 "$of/delivered" 2>/dev/null)" = "$when" ] || return
-  { printf '**Review by %s: %s**\n\n' "$m" "$word"; cat "$work/report.md"; printf '\n\n%s\n' "$REVIEW"; } > "$work/comment.md"
-  if [ "$kind" = construction ]; then comment_pr "${url##*/}" "$work/comment.md"; else comment_file "$id" "$work/comment.md"; fi \
+  to=issue
+  if [ -n "$part" ] && [ "$verdict" = fail ]; then to=redo
+  elif [ "$kind" = construction ] && [ -z "$part" ]; then to=pr; fi
+  { printf '**Review by %s: %s**\n\n' "$m" "$word"; cat "$work/report.md"; printf '\n\n%s\n' "$REVIEW"
+    [ "$to" != redo ] || echo "$REDO"; } > "$work/comment.md"
+  if [ "$to" = pr ]; then comment_pr "${url##*/}" "$work/comment.md"; else comment_file "$id" "$work/comment.md"; fi \
     || { log "could not comment on $url"; touch "$work/failed-$m"; return; }
   echo "$verdict" > "$of/reviewed"
-  record "$when" "$who" "$kind" "$id" "$verdict" review
+  # Which of the issues in a pull request failed? When the review does not say, the
+  # problem lies between them, and only the developer's verdict counts.
+  bad=""
+  if [ "$verdict" = fail ]; then
+    bad="$(grep -oE '[0-9]+' "$work/failed" 2>/dev/null | grep -xF -- "$(printf '%s\n' "$rows" | cut -d ' ' -f 1)")"
+    if [ -n "$bad" ]; then printf '%s\n' "$bad" > "$of/failed"
+    elif [ "$(printf '%s\n' "$rows" | wc -l)" -gt 1 ]; then rows=""; fi
+  fi
+  while read -r issue by at_time; do
+    [ -n "$issue" ] || continue
+    one="$verdict"
+    [ -z "$bad" ] || printf '%s\n' "$bad" | grep -qx "$issue" || one=pass
+    record "$at_time" "$by" "$kind" "$issue" "$one" review "$([ "$to" != pr ] || echo "$id")"
+  done <<< "$rows"
+  if [ "$to" = redo ]; then
+    # Its model fixes it before the pull request, or the strong one after too many failures.
+    cp "$work/report.md" "$of/findings.md"
+    [ ! -e "$of/plan.md" ] || mv "$of/plan.md" "$of/plan.old.md"
+    rm -f "$of/delivered" "$of/reviewed" "$of/stuck"
+    news
+  fi
   # Nobody merges an inception, so the review is the last word on it.
   [ "$kind" = construction ] || rm -f "$of/delivered"
   notify "$slug #$id: the review $word. $(summary) $url"
@@ -717,13 +869,18 @@ turns() {
 }
 forget_turns() { local w; turns "$1" | while IFS= read -r w; do rm -f "$LOCK/wanted/$w"; done; }
 
+# news: something changed that may give another model work, such as a finished part.
+# Lanes that found nothing before that look again.
+news() { echo "$RANDOM$RANDOM$RANDOM" > "$LOCK/news"; }
+
 # run_lane <models> [project ...]: work until the run ends. When there is nothing to
-# do, look again every five minutes, as long as another lane works.
+# do, look again at news and every five minutes, as long as another lane works. The file
+# in idle/ holds the news the lane knew when it looked.
 run_lane() {
-  local models="$1" m w did i first=1 mode health cmd; shift
+  local models="$1" m w did i seen first=1 mode health cmd; shift
   local idle="$LOCK/idle/${models%% *}"
   while kill -0 $$ 2>/dev/null; do   # not without the run that started it
-    did=0
+    did=0; seen="$(cat "$LOCK/news")"
     for m in $models; do forget_turns "$m"; done
     [ "$first" = 1 ] || find_projects   # new projects, and what was pushed since
     first=0
@@ -739,10 +896,11 @@ run_lane() {
     SCHEDULED=1   # what failed just now rests, also in a run started by hand
     [ "$did" = 0 ] || continue
     # A lane that waits for its turn is not idle: the run must not end before it had it.
-    [ -n "$(turns $models)" ] || touch "$idle"
+    [ -n "$(turns $models)" ] || echo "$seen" > "$idle"
     i=0
     while [ "$i" -lt 60 ]; do
       [ ! -e "$LOCK/stop" ] || return 0
+      [ "$(cat "$LOCK/news")" = "$seen" ] || break
       sleep 5; i=$((i + 1))
       for w in $(turns $models); do [ -d "$LOCK/projects/$w" ] || break 2; done
     done
@@ -765,19 +923,20 @@ pids=""; count=0
 trap 'kill $pids 2>/dev/null; wait; exit 130' INT TERM
 while read -r models <&5; do
   (
-    trap 'touch "$LOCK/idle/${models%% *}"' EXIT
+    trap 'echo gone > "$LOCK/idle/${models%% *}"' EXIT
     trap '[ -z "$session" ] || kill "$session" 2>/dev/null; exit 143' TERM
     run_lane "$models" "$@"
   ) &
   pids="$pids $!"; count=$((count + 1))
 done 5<<< "$(lanes)"
+# all_idle: did every lane find nothing to do, and know the latest news?
+all_idle() { [ "$(cat "$LOCK/idle"/* 2>/dev/null | grep -cxF -e gone -e "$(cat "$LOCK/news")")" -ge "$count" ]; }
 # The run ends when all lanes are idle at the same time, and none is about to take over.
 while :; do
   sleep 1
-  [ -z "$(ls "$LOCK/wanted")" ] || continue
-  [ "$(find "$LOCK/idle" -type f | wc -l)" -ge "$count" ] || continue
+  [ -z "$(ls "$LOCK/wanted")" ] && all_idle || continue
   touch "$LOCK/stop"
-  [ "$(find "$LOCK/idle" -type f | wc -l)" -ge "$count" ] && break
+  all_idle && break
   rm -f "$LOCK/stop"
 done
 wait

@@ -9,7 +9,7 @@ sotaispace is a workspace that moves your projects forward every day.
 
 ## Concept
 
-You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, proposes the work as new issues, builds what you approve, tests it on staging, opens a pull request, and reports on production. You read the results, merge, and decide what comes next.
+You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, splits the work into new issues, builds them one after the other, tests the whole on staging, and opens one pull request. You approve once, at the start, and review once, at the end. Then you merge, and decide what comes next. sotaispace also reports on production.
 
 The work goes through three phases, [inception](WORKFLOW.md#inception), [construction](WORKFLOW.md#construction), and [operation](WORKFLOW.md#operation), inspired by [AI-DLC](https://awslabs.github.io/aidlc-workflows/).
 
@@ -39,13 +39,13 @@ a-->>A:
 
 d->>A: label "approve" to the issue
 loop all the time
-  note over d,A: Inception
-  note over d,A: Construction
-  note over d,A: Operation
+  note over d,A: Inception: split into construction issues
+  note over d,A: Construction: build all, one pull request
+  note over d,A: Operation: report on production
 end
 s->>A: every morning: review what the local models did
-d->>A: review and merge pull requests
-d->>A: create and fix issues & label "approve"
+d->>A: review and merge the pull request
+d->>A: create "inception" issues & label "approve"
 ```
 
 [WORKFLOW.md](WORKFLOW.md) shows each phase in detail.
@@ -73,7 +73,9 @@ You need macOS or Linux, `git`, an agent that can run unattended, and the comman
 
 3. Open an issue in the project, and label it `inception` and `approve`.
 
-   If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it.
+   That is all you approve. The next thing you review is the pull request.
+
+   If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it. Until it is merged, nothing is deployed to staging.
 
 To start without waiting for the schedule, run `.sotai/bin/run.sh`. With `--dry-run` it only shows what it would do. To remove the schedule, run `.sotai/bin/uninstall.sh`.
 
@@ -121,9 +123,9 @@ For local models, start from [.sotai/templates/opencode.json](.sotai/templates/o
 
 Small models work around the clock, but not everything is within their reach. With `STRONG_MODEL="claude"`, a strong model looks at what they did, and takes over what they cannot do:
 
-1. **From 6:00 to 8:00** (`REVIEW_HOURS`), it reviews every pull request and every set of construction issues that the others handed in. It comments on the pull request or the inception issue: passed, or what is wrong. It changes nothing.
-2. **After 8:00, you review**, as always: merge, or comment and label the issue `approve` again. The findings of the review are handed to the model that makes the change, so if you agree with them, the label is enough.
-3. **sotaispace keeps count.** Work passes when you merge it, and fails when you ask for a change or close the pull request. Until you decide, the verdict of the review counts. A model that gets stuck fails too.
+1. **From 6:00 to 8:00** (`REVIEW_HOURS`), it reviews what the others handed in: every set of construction issues, every issue that was built, and every pull request. It comments there: passed, or what is wrong. It changes nothing itself. When an issue that is not in a pull request yet has problems, its model fixes them before you see the pull request.
+2. **After 8:00, you review**, as always: merge, or comment and label the inception issue `approve` again. The findings of the review are handed to the model that makes the change, so if you agree with them, the label is enough.
+3. **sotaispace keeps count.** Each construction issue counts by itself. It passes when you merge it. When you ask for a change or close the pull request, those fail in which the review found problems; if it found none, the pull request counts as one failure. Until you decide, the verdict of the review counts. A model that gets stuck fails too.
 
 The strong model takes over:
 
@@ -146,7 +148,7 @@ Models, small ones above all, state things that are not true: a service the READ
 - `opencode mcp list` shows whether they are connected.
 - Searches go to these companies. The agent is told to keep private code and names out of them, but nothing enforces that. Remove the servers if that is not acceptable.
 
-**A check** compares every construction issue with the facts before the inception phase can end. Each claim needs a source with its exact words, and `.sotai/bin/check.sh` opens the file or the page and looks for them. It also checks the dependencies and the issue numbers. An error goes back to the agent. What the check cannot decide, such as a product your project does not name, is listed in a comment on the inception issue: read it before you approve. The check confirms that a source says the words, not that the conclusion is right. That stays with you.
+**A check** compares every construction issue with the facts before the inception phase can end. Each claim needs a source with its exact words, and `.sotai/bin/check.sh` opens the file or the page and looks for them. It also checks the dependencies and the issue numbers. An error goes back to the agent, and nothing is built before it is fixed. What the check cannot decide, such as a product your project does not name, is listed in a comment on the inception issue. The work goes on meanwhile: if you do not agree, remove `approve` and say so there. The check confirms that a source says the words, not that the conclusion is right. That stays with you.
 
 ### Reading and writing on the Git service
 
@@ -199,15 +201,18 @@ Labels are the only commands.
 | Label | Meaning |
 |---|---|
 | `inception` | An idea or a request to investigate and split into construction issues |
-| `construction` | Work to build, test on staging, and deliver as a pull request |
-| `approve` | Go ahead with this issue |
+| `construction` | One piece of the work. sotaispace creates these |
+| `approve` | Go ahead with this issue, and with every construction issue that comes out of it |
 
 - sotaispace works on an issue only when it is labeled `approve` and was opened by an owner, member, or collaborator of the repository.
-- Construction work arrives as a pull request. Merge it, and its issue closes.
-- To have a pull request changed, comment on it and label its issue `approve` again. sotaispace hands the agent everything that owners, members, and collaborators wrote on it. If the agent says it is done without a new commit or an answer on the pull request, sotaispace does not believe it, and the issue comes back to you.
+- You approve inception issues only. Their construction issues need no label from you. They are built on one branch, `sotai/<number of the inception issue>`, and arrive as one pull request. Merge it, and all the issues close.
+- To stop, remove `approve` from the inception issue. What is running ends first. Label it again to go on.
+- To drop or correct a part before it is built, close or edit its construction issue. After the pull request is open, a new wish is a new inception issue.
+- For a small fix that needs no investigation, open an issue labeled `construction` and `approve` yourself. It gets a pull request of its own.
+- To have a pull request changed, comment on it and label its inception issue `approve` again. sotaispace hands the agent everything that owners, members, and collaborators wrote on it. If the agent says it is done without a new commit or an answer on the pull request, sotaispace does not believe it, and the issue comes back to you.
 - A correction that will hold next time goes into the project's `AGENTS.md`, in the same pull request, so you do not have to repeat it.
-- sotaispace removes `approve` from a construction issue when its pull request is ready, and from any issue it cannot finish. In that case it comments on what it needs. Answer, and label the issue `approve` again.
-- A construction issue that depends on others waits until they are closed, and keeps its `approve` label.
+- sotaispace removes `approve` when the pull request is ready, and when it cannot go on. In that case it comments on what it needs. Answer, and label the inception issue `approve` again.
+- A construction issue that depends on others is built after them. When they belong to another inception issue, it waits until they are closed.
 - To drop something, close the issue.
 
 ## Structure
@@ -239,7 +244,7 @@ The schedule, the models, Git services, and notifications are set in `.sotai/con
 
 ## Safety
 
-- **You merge, and you release.** sotaispace pushes only to its own `sotai/<issue number>` branches and deploys only to staging, before you review the pull request.
+- **You merge, and you release.** Between your approval and the pull request, nobody but sotaispace looks at the work. It pushes only to its own `sotai/<issue number>` branches and deploys only to staging.
 - It is told never to merge, push to the default branch, add `approve` itself, change production, or force-push. [Hooks](.sotai/hooks/README.md) refuse what a program can check, including pushes that contain what looks like a secret. They catch mistakes; they are not a sandbox. Protect the default branch, give the machine only the credentials the agent may use, and a read-only account for production.
 - It skips a project whose clone has local changes, so your own work there is left alone. Only leftovers on its own `sotai/` branches are put aside, with `git stash`.
 - Pull requests of a project share one staging environment, so staging shows the one that was deployed last.

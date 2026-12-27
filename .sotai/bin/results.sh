@@ -4,12 +4,14 @@
 # results.tsv has one line for each verdict: when the work was handed in (seconds),
 # model, project, phase, issue, pass or fail, and who says so (review, developer, or
 # run, for a model that got stuck). A later verdict on the same work replaces an
-# earlier one, so the developer has the last word.
+# earlier one, so the developer has the last word. For a construction issue that went
+# into the pull request of its inception issue, an eighth column names that one.
 RESULTS="$SOTAI/results.tsv"
 
-# record <time> <model> <phase> <issue> <pass|fail> <by>: for the project in $name
+# record <time> <model> <phase> <issue> <pass|fail> <by> [inception issue]: for the
+# project in $name
 record() {
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$name" "$3" "$4" "$5" "$6" >> "$RESULTS"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$name" "$3" "$4" "$5" "$6" "${7:-}" >> "$RESULTS"
 }
 
 # verdicts: the last verdict on each piece of work, oldest work first
@@ -18,9 +20,10 @@ verdicts() {
   awk -F '\t' '{ last[$1 FS $2 FS $3 FS $4 FS $5] = $0 } END { for (k in last) print last[k] }' "$RESULTS" | sort -n
 }
 
-# failures <project> <phase> <issue>: how often work on this issue failed
+# failures <project> <phase> <issue>: how often work on this issue failed. A pull
+# request fails once, however many of its construction issues have problems.
 failures() {
-  verdicts | awk -F '\t' -v p="$1" -v h="$2" -v i="$3" '$3 == p && $4 == h && $5 == i && $6 == "fail" { n++ } END { print n + 0 }'
+  verdicts | awk -F '\t' -v p="$1" -v h="$2" -v i="$3" '$3 == p && $4 == h && $6 == "fail" && ($5 == i || ($8 == i && !seen[$8]++)) { n++ } END { print n + 0 }'
 }
 
 # rate <model> <project> <phase>: "<passed> <all>" of its latest results. Old ones do
