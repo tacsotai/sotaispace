@@ -33,8 +33,10 @@ loop hit: tech, marketing, legal, finance, operations, ...
   s->>A: comment the result on the issue
   s-->>d: notify
 end
-d->>A: label "approve" to "construction" issues
+note over s,A: Construction starts by itself
 ```
+
+The developer approves the inception issue, and nothing else. To stop the work, remove "approve" from it.
 
 ### Repository Interconnection
 
@@ -74,9 +76,9 @@ end
 actor A as Remote Repo A
 actor c as Container (stg)
 
-s->>A: find issues labeled "approve" and "construction"
-loop hit: approved issues whose dependencies are closed
-  s->>a: branch sotai/N
+s->>A: find the "construction" issues of an approved "inception" issue N
+s->>a: branch sotai/N, one for all of them
+loop each "construction" issue, those it depends on first
   s->>a: gen dir, doc, code, ...
   loop Construction
     s->>a: commit
@@ -86,40 +88,38 @@ loop hit: approved issues whose dependencies are closed
     else
       s->>s: break
     end
-
-    s->>a: push the branch
-    a-->>A:
-    s->>A: deploy the branch
-    A-->>c:
-    s->>s: create test-cases.yaml
-    s->>c: server test
-    alt bug
-      s->>a: bug fix
-    else
-      s->>s: break
-    end
   end
-  alt finished
-    s->>A: open a pull request (closes the issue)
-  else cannot finish
-    s->>A: comment what is needed on the issue
-  end
-  s->>A: remove "approve" from the issue
-  s-->>d: notify
+  s->>a: push the branch
+  a-->>A:
+  s->>A: comment on the issue: built
 end
+
+loop the whole
+  s->>A: deploy the branch
+  A-->>c:
+  s->>s: create test-cases.yaml
+  s->>c: server test
+  alt bug
+    s->>a: bug fix
+  else
+    s->>s: break
+  end
+end
+s->>A: open one pull request (closes all the issues)
+s->>A: remove "approve" from the "inception" issue
+s-->>d: notify
 
 d->>A: review the pull request
 alt OK
-  d->>A: merge (the issue is closed)
+  d->>A: merge (all the issues are closed)
 else changes needed
-  d->>A: comment & label "approve" to the issue again
-end
-
-opt all "construction" issues of an "inception" issue are closed
-  s->>A: close the "inception" issue
-  s-->>d: notify
+  d->>A: comment & label "approve" to the "inception" issue again
 end
 ```
+
+When an issue cannot be finished, sotaispace comments on it what is needed, removes "approve" from the inception issue, and notifies the developer. The work goes on when the developer answers and labels the inception issue "approve" again.
+
+A "construction" issue that the developer labels "approve" by itself takes the same way alone, with a branch and a pull request of its own.
 
 ## Daily review
 
@@ -137,15 +137,18 @@ end
 actor A as Remote Repo A
 
 loop all the time
-  l->>A: construction issues, pull requests
+  l->>A: construction issues, commits, pull requests
 end
 loop 6:00 to 8:00: everything handed in and not reviewed yet
   s->>A: read the issue and the result
   s->>A: comment: passed, or what is wrong
   s-->>d: notify
+  opt a built issue without a pull request yet has problems
+    l->>A: fix them before the pull request
+  end
 end
 note over d,A: after 8:00
-d->>A: merge, or comment & label "approve" to the issue again
+d->>A: merge, or comment & label "approve" to the inception issue again
 opt the issue failed twice, or the success rate is too low
   s->>A: take over the work
 end
