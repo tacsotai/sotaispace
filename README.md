@@ -96,23 +96,23 @@ RUN_AT="03:00"          # start times are counted from here
 
 ## Models
 
-Use a cloud agent, one local model, or several machines of different strength. List them in `.sotai/config.env`, and choose the ones for each phase:
+Use a cloud agent, a local model, or both. List them in `.sotai/config.env`, and choose the ones for each phase:
 
 ```bash
-model machine1 step http://127.0.0.1:11434/api/tags opencode run --auto --model machine1/qwen3.6:35b-a3b
-model machine2 step http://127.0.0.1:11435/api/tags opencode run --auto --model machine2/qwen3.8:latest
+model claude whole - claude -p ...   # the full line is in config.env
+model local step http://127.0.0.1:11434/api/tags opencode run --auto --model local/qwen3.8:latest
 
-INCEPTION_MODELS="machine1 machine2"
-CONSTRUCTION_MODELS="machine1 machine2"
-OPERATION_MODELS="machine1"
-STRONG_MODEL="claude"   # reviews their work, and takes over what is beyond them
+INCEPTION_MODELS="local"
+CONSTRUCTION_MODELS="local"
+OPERATION_MODELS="local"
+STRONG_MODEL="claude"   # reviews its work, and takes over what is beyond it
 ```
 
 - **`whole` or `step`:** a strong model handles an issue in one session (`whole`). A small one makes a checklist and handles one item per session (`step`).
-- **Working at the same time:** every model works all the time, each on another project. One project gets one task at a time, because its clone and its staging environment are shared: with a single project, the second machine only steps in when the first is away or stuck. Models with the same health URL are on one machine, and take turns.
+- **Working at the same time:** every model works all the time, each on another project. One project gets one task at a time, because its clone and its staging environment are shared. Models with the same health URL are on one server, and take turns.
 - **Handing over:** a model that stops making progress hands its branch and notes to another one. When the last one is stuck too, the issue comes back to you.
 - **Waiting:** when every model that could do the work is away, the issue keeps `approve` and waits.
-- **One machine:** define one model and name it in all three phases.
+- **One model:** name it in all three phases.
 - **Staying local:** list only local models and leave `STRONG_MODEL` empty, and no code goes to a cloud model. Your Git service, notifications, and web searches still use the internet.
 
 For local models, start from [.sotai/templates/opencode.json](.sotai/templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions.
@@ -161,15 +161,13 @@ sotaispace takes a new commit or a change in the checklist as progress. That mis
 
 The judge never decides that work is finished. For that, sotaispace checks that the pull request or the closing comment exists. After a request for a change, it also checks that everything is pushed and that the agent answered; then the work is done, even when the agent forgets to say so.
 
-### Lending a machine
+### Several machines
 
-Another machine can lend its model to the main machine, and both work all the time:
+Each machine works on its own. Install sotaispace on each one, with its own `config.env`, its own models, and its own projects. They do not connect to each other, and do not know of each other.
 
-1. Clone sotaispace on it too, and make sure it can log in to the main machine with an SSH key.
-2. Run `.sotai/lend/install.sh`, fill in `.sotai/lend/lend.env`, and run it again.
-3. Name its model in `config.env` on the main machine, as `machine2` above.
+Put each project on one machine only. Two machines with the same project would both take up the same issue.
 
-It only connects out, over an SSH tunnel, and opens no port of its own. It starts Ollama, or another server such as `llama-server` named in `lend.env`, when it is not running, and stops what it started. It stays connected and keeps the machine from idle sleep. When the connection breaks, or somebody closes the lid of a laptop, the work continues from the plan when it is back, or on the other machine. To stop lending, run `.sotai/lend/install.sh --remove`.
+On a Mac, a run keeps the machine from idle sleep. To keep it awake between runs too, turn that on in its energy settings. A laptop sleeps when somebody closes the lid, and continues when it is open again.
 
 ## Git services
 
@@ -229,7 +227,6 @@ sotaispace/
 │   ├── mcp.json             # MCP servers for Claude Code
 │   ├── bin/                 # run, schedule, check, add, install, uninstall
 │   ├── services/            # GitHub, GitLab, and how to add another
-│   ├── lend/                # lend another machine's model
 │   ├── templates/           # AGENTS.md for your project, test-cases.yaml, opencode.json
 │   └── work/                # test cases, reports, and agent logs (not committed)
 ├── WORKFLOW.md              # each phase in detail
