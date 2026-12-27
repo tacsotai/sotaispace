@@ -43,6 +43,7 @@ REVIEW_HOURS="${REVIEW_HOURS:-06:00-08:00}"
 MARKER='<!-- sotai:inception -->'
 ANSWER='<!-- sotai:answer -->'
 REVIEW='<!-- sotai:review -->'
+REDO='<!-- sotai:redo -->'   # is_built in services.sh looks for it
 lane=""; session=""
 
 log() { echo "[$(date '+%F %T')] ${lane:+$lane: }$*"; }
@@ -74,7 +75,7 @@ while ! mkdir "$LOCK" 2>/dev/null; do
 done
 echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
-mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle"
+mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle" "$LOCK/reviews"
 echo 0 > "$LOCK/news"
 # Keep a Mac from idle sleep during the run. Closing the lid still puts it to sleep.
 # In a subshell of its own, or the last wait would wait for it too.
@@ -159,14 +160,40 @@ collect_comments() {
   printf '%s' "$old" > "$work/comments.old.md"
 }
 
+# The file delivered says who handed in the work in this folder: the time, the model,
+# and the URL. For a construction issue on the branch of its inception issue, the fourth
+# line is "part <inception issue>". For the pull request of an inception issue, the
+# lines from the fourth on are the results it stands for: "<issue> <model> <time>".
+
+# results_in <delivered file> <issue>: those results, also when there is only one
+results_in() {
+  local rows
+  rows="$(sed '1,3d' "$1" | grep '^[0-9]')"
+  echo "${rows:-$2 $(sed -n 2p "$1") $(sed -n 1p "$1")}"
+}
+
 # judged <pass|fail> <work folder>: the developer's own verdict on what was handed in.
-# It replaces the one of the review.
+# It replaces the one of the review. A request for a change fails the issues in which
+# the review found problems. When that is not known, one request must not count against
+# every issue, so each model fails once. The other results wait in the file kept, until
+# the changed pull request is merged.
 judged() {
-  local at="${2##*/}" mine="$2/delivered-$lane"
+  local at="${2##*/}" mine="$2/delivered-$lane" kind id issue who when bad seen=" "
   # Two models may notice at the same moment. Only one can move the file.
   mv "$2/delivered" "$mine" 2>/dev/null || return 0
-  record "$(sed -n 1p "$mine")" "$(sed -n 2p "$mine")" "${at%-*}" "${at##*-}" "$1" developer
-  rm -f "$mine"
+  kind="${at%-*}"; id="${at##*-}"; bad=" $(cat "$2/failed" 2>/dev/null | tr '\n' ' ')"
+  rm -f "$2/kept"
+  while read -r issue who when; do
+    if [ "$1" = pass ]; then record "$when" "$who" "$kind" "$issue" pass developer "$id"; continue; fi
+    case "$bad" in *" $issue "*) ;; *) [ "$issue" = "$id" ] || echo "$issue $who $when" >> "$2/kept" ;; esac
+    if [ -n "${bad// /}" ]; then
+      case "$bad" in *" $issue "*) record "$when" "$who" "$kind" "$issue" fail developer "$id" ;; esac
+    else
+      case "$seen" in *" $who "*) continue ;; esac
+      seen="$seen$who "; record "$(sed -n 1p "$mine")" "$who" "$kind" "$id" fail developer
+    fi
+  done <<< "$(results_in "$mine" "$id")"
+  rm -f "$mine" "$2/failed"
 }
 
 # start_change <number>: did the developer approve the issue again to have its open
@@ -216,6 +243,8 @@ The issues you created did not pass the check. Fix every error in $work/check.tx
   if [ "$part" = 1 ]; then
     prompt="$prompt
 This issue is one part of inception issue #$on. All its parts are built on the branch sotai/$on. Do section 1 and 2 of the construction rules for this issue only, then use the command built. Do not deploy, and open no pull request: that comes after the last part."
+    [ -s "$work/findings.md" ] && prompt="$prompt
+It was built before, but the review found problems. Read $work/findings.md before anything else, and fix what it says with new commits. The plan must cover each point. plan.old.md is from before the review."
   elif [ "$1" = construction ] && [ "$stack" = 1 ] && [ ! -s "$work/change" ] && [ -z "$open" ]; then
     prompt="$prompt
 This is an inception issue. All its construction issues are built on the branch sotai/$on: $(echo $parts | sed 's/[0-9][0-9]*/#&/g'). Do not build them again. Read what was reported on each of them, then do sections 3 and 4 of the construction rules for all of them together: test the whole, and open one pull request."
@@ -444,10 +473,30 @@ run_task() {
 # deliver <number> <URL>: keep who handed this in, for the review and the success
 # rate. The strong model is not rated. Sets later, what to add to the notification.
 deliver() {
-  later=""
-  rm -f "$work/delivered" "$work/reviewed"
-  [ "$m" != "$STRONG_MODEL" ] || return 0
-  printf '%s\n' "$(date +%s)" "$m" "$2" > "$work/delivered"
+  local f at rows="" now
+  later=""; now="$(date +%s)"
+  rm -f "$work/delivered" "$work/reviewed" "$work/failed" "$work/findings.md"
+  if [ "$on" != "$1" ]; then
+    [ "$m" = "$STRONG_MODEL" ] || printf '%s\n' "$now" "$m" "$2" "part $on" > "$work/delivered"
+    return
+  fi
+  # The pull request of an inception issue stands for everything built on its branch.
+  for f in "$SOTAI/work/$name"/construction-*/delivered; do
+    [ "$(sed -n 4p "$f" 2>/dev/null)" = "part $1" ] || continue
+    at="${f%/delivered}"
+    rows="$rows${at##*-} $(sed -n 2p "$f") $(sed -n 1p "$f")
+"
+    rm -f "$f" "$at/reviewed"
+  done
+  if [ -s "$work/change" ]; then
+    rows="$rows$(cat "$work/kept" 2>/dev/null)"; rows="${rows:+$rows
+}"
+    [ "$m" = "$STRONG_MODEL" ] || rows="$rows$1 $m $now
+"
+    [ "$m" != "$STRONG_MODEL" ] || touch "$work/reviewed"   # not by itself
+  fi
+  [ -n "$rows" ] || [ "$m" != "$STRONG_MODEL" ] || return 0
+  { printf '%s\n' "$now" "$m" "$2"; printf '%s' "$rows"; } > "$work/delivered"
   [ -z "$STRONG_MODEL" ] || later=" $STRONG_MODEL reviews it at $REVIEW_HOURS."
 }
 
@@ -510,6 +559,7 @@ run_construction() {
   run_task construction "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ] && [ "$on" != "$1" ]; then
+    deliver "$1" "$(issue_url "$1")"
     log "$slug: #$1 is built on sotai/$on"; return
   fi
   if [ "$result" = done ]; then
@@ -548,7 +598,7 @@ finish_inception() {
 settle() {
   local f
   for f in "$SOTAI/work/$name"/construction-*/delivered; do
-    [ -s "$f" ] || continue
+    [ -s "$f" ] && ! grep -q '^part ' "$f" || continue
     case "$(pr_state "$(sed -n '3s,.*/,,p' "$f")" 2>/dev/null)" in
       merged) judged pass "${f%/delivered}" ;;
       closed) judged fail "${f%/delivered}" ;;
@@ -584,6 +634,8 @@ find_parts() {
     done
     for i in $left; do add_construction "$i" "$n" $built; done
     [ -z "$left" ] && [ -n "$built" ] || return 0
+    # A review that goes on may still send one of them back.
+    [ -z "$(ls "$LOCK/reviews" | grep -xF "$name-$n")" ] || { log "$slug: #$n waits for a review"; return; }
   fi
   add_construction "$n" "$n"
 }
@@ -684,28 +736,40 @@ run_project() {
 # work on. It gets its own checkout, and what it says goes to the pull request or the
 # issue. It changes nothing there: the developer decides.
 review_project() {
-  local f of
+  local f of part
   [ "$DRY" = 1 ] || settle
   for f in "$SOTAI/work/$name"/inception-*/delivered "$SOTAI/work/$name"/construction-*/delivered; do
     of="${f%/delivered}"
     [ -s "$f" ] && [ ! -e "$of/reviewed" ] && rested "daily-review-${of##*/}" || continue
     within_hours "$REVIEW_HOURS" || return 0
-    run_review "$of"
+    part="$(sed -n 's/^part //p' "$f")"
+    if [ -z "$part" ]; then run_review "$of"; continue; fi
+    # Not while the pull request is being made: that one gets a review of its own.
+    [ "$DRY" = 1 ] || touch "$LOCK/reviews/$name-$part"
+    grep -qx "construction $part $part" "$LOCK/projects/$name/task" 2>/dev/null || run_review "$of" "$part"
+    rm -f "$LOCK/reviews/$name-$part"
   done
 }
 
-# run_review <work folder of the work>
+# run_review <work folder of the work> [inception issue it is a part of]
 run_review() {
-  local clone="$dir" of="$1" at="${1##*/}" kind when who url ref what verdict word
-  local dir work id
-  kind="${at%-*}"; id="${at##*-}"
+  local clone="$dir" of="$1" part="${2:-}" at="${1##*/}" kind when who url ref what verdict word
+  local dir work id on stack=0 parts="" rows bad issue by at_time one to
+  kind="${at%-*}"; id="${at##*-}"; on="$id"
   { read -r when; read -r who; read -r url; } < "$of/delivered"
   log "$slug: review $at by $who"
   [ "$DRY" = 1 ] && return
   work="$SOTAI/work/$name/daily-review-$at"; dir="$work/tree"
   ref="origin/$default_branch"; what="the construction issues that came out of inception issue #$id"
-  [ "$kind" = construction ] && { ref="origin/sotai/$id"; what="pull request ${url##*/}, made for construction issue #$id"; }
-  mkdir -p "$work"; rm -f "$work/status" "$work/report.md" "$work/failed-$m"
+  [ "$kind" = construction ] && { ref="origin/sotai/$id"; what="pull request ${url##*/}, made for issue #$id"; }
+  rows="$(results_in "$of/delivered" "$id")"
+  if [ -n "$part" ]; then
+    ref="origin/sotai/$part"
+    what="construction issue #$id. It is built on the branch sotai/$part, together with others of inception issue #$part, and has no pull request yet. Review only the commits that name #$id in their first line"
+  elif [ "$rows" != "$id $who $when" ]; then
+    what="$what. It contains these construction issues: $(printf '%s\n' "$rows" | awk '{ printf "%s#%s", s, $1; s = ", " }')"
+  fi
+  mkdir -p "$work"; rm -f "$work/status" "$work/failed" "$work/report.md" "$work/failed-$m"
   git -C "$clone" fetch -q
   git -C "$clone" worktree remove --force "$dir" 2>/dev/null; rm -rf "$dir"; git -C "$clone" worktree prune
   if ! git -C "$clone" worktree add -q --detach "$dir" "$ref"; then
@@ -721,11 +785,35 @@ run_review() {
   fi
   # The developer may have decided, or asked for a change, in the meantime.
   [ "$(head -n 1 "$of/delivered" 2>/dev/null)" = "$when" ] || return
-  { printf '**Review by %s: %s**\n\n' "$m" "$word"; cat "$work/report.md"; printf '\n\n%s\n' "$REVIEW"; } > "$work/comment.md"
-  if [ "$kind" = construction ]; then comment_pr "${url##*/}" "$work/comment.md"; else comment_file "$id" "$work/comment.md"; fi \
+  to=issue
+  if [ -n "$part" ] && [ "$verdict" = fail ]; then to=redo
+  elif [ "$kind" = construction ] && [ -z "$part" ]; then to=pr; fi
+  { printf '**Review by %s: %s**\n\n' "$m" "$word"; cat "$work/report.md"; printf '\n\n%s\n' "$REVIEW"
+    [ "$to" != redo ] || echo "$REDO"; } > "$work/comment.md"
+  if [ "$to" = pr ]; then comment_pr "${url##*/}" "$work/comment.md"; else comment_file "$id" "$work/comment.md"; fi \
     || { log "could not comment on $url"; touch "$work/failed-$m"; return; }
   echo "$verdict" > "$of/reviewed"
-  record "$when" "$who" "$kind" "$id" "$verdict" review
+  # Which of the issues in a pull request failed? When the review does not say, the
+  # problem lies between them, and only the developer's verdict counts.
+  bad=""
+  if [ "$verdict" = fail ]; then
+    bad="$(grep -oE '[0-9]+' "$work/failed" 2>/dev/null | grep -xF -- "$(printf '%s\n' "$rows" | cut -d ' ' -f 1)")"
+    if [ -n "$bad" ]; then printf '%s\n' "$bad" > "$of/failed"
+    elif [ "$(printf '%s\n' "$rows" | wc -l)" -gt 1 ]; then rows=""; fi
+  fi
+  while read -r issue by at_time; do
+    [ -n "$issue" ] || continue
+    one="$verdict"
+    [ -z "$bad" ] || printf '%s\n' "$bad" | grep -qx "$issue" || one=pass
+    record "$at_time" "$by" "$kind" "$issue" "$one" review "$([ "$to" != pr ] || echo "$id")"
+  done <<< "$rows"
+  if [ "$to" = redo ]; then
+    # Its model fixes it before the pull request, or the strong one after too many failures.
+    cp "$work/report.md" "$of/findings.md"
+    [ ! -e "$of/plan.md" ] || mv "$of/plan.md" "$of/plan.old.md"
+    rm -f "$of/delivered" "$of/reviewed" "$of/stuck"
+    news
+  fi
   # Nobody merges an inception, so the review is the last word on it.
   [ "$kind" = construction ] || rm -f "$of/delivered"
   notify "$slug #$id: the review $word. $(summary) $url"
