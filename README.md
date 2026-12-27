@@ -39,8 +39,8 @@ a-->>A:
 
 d->>A: label "approve" to the issue
 loop all the time
-  note over d,A: Inception: split the issue into construction issues
-  note over d,A: Construction: build them all on one branch, and open one pull request
+  note over d,A: Inception: split into construction issues
+  note over d,A: Construction: build all, one pull request
   note over d,A: Operation: report on production
 end
 s->>A: every morning: review what the local models did

@@ -64,21 +64,23 @@ s->>s: check Repository Interconnection
 
 ## Construction
 
+All "construction" issues of one "inception" issue N are built on the same branch, sotai/N. The last step tests them together, and opens one pull request.
+
+### Build each issue
+
 ```mermaid
 %%{init: {'sequence': {'mirrorActors': false}}}%%
 sequenceDiagram
 
-actor d as Developer
 box rgb(220, 252, 231) sotaispace
   participant s as Agent
   participant a as Repo A
 end
 actor A as Remote Repo A
-actor c as Container (stg)
 
-s->>A: find the "construction" issues of an approved "inception" issue N
-s->>a: branch sotai/N, one for all of them
-loop each "construction" issue, those it depends on first
+s->>A: find the "construction" issues of N
+s->>a: branch sotai/N
+loop each issue, in order of dependency
   s->>a: gen dir, doc, code, ...
   loop Construction
     s->>a: commit
@@ -93,8 +95,23 @@ loop each "construction" issue, those it depends on first
   a-->>A:
   s->>A: comment on the issue: built
 end
+```
 
-loop the whole
+### Test the whole and open the pull request
+
+```mermaid
+%%{init: {'sequence': {'mirrorActors': false}}}%%
+sequenceDiagram
+
+actor d as Developer
+box rgb(220, 252, 231) sotaispace
+  participant s as Agent
+  participant a as Repo A
+end
+actor A as Remote Repo A
+actor c as Container (stg)
+
+loop until the whole works
   s->>A: deploy the branch
   A-->>c:
   s->>s: create test-cases.yaml
