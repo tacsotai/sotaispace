@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review construction issues or a change with fresh eyes before the developer sees them. Use at the end of inception and before a pull request.
+description: Review construction issues or a change with fresh eyes before the developer sees them. Use at the end of inception, at the end of each construction issue, and before a pull request.
 ---
 
 # Review

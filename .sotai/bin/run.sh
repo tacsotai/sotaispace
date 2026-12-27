@@ -7,6 +7,9 @@
 # Every model works at the same time as the others, on another project: a project has
 # one clone and one staging environment, so only one task goes on there. The run ends
 # when no model finds anything to do.
+# The developer approves an inception issue. Its construction issues are then built one
+# after the other on one branch, sotai/<inception issue>, and end in one pull request.
+# A construction issue that is approved by itself gets its own branch and pull request.
 # With --scheduled, work that stopped with an error rests for an hour; schedule.sh uses this.
 # With --results, it only prints the success rate of each model.
 # All state lives on the issues and pull requests, so it can be stopped and started at any time.
@@ -91,13 +94,22 @@ inception_done() {
   [ -n "$out" ]
 }
 
-# waiting_for <number>: open issues named in its "Depends on:" line, also when the
-# line is bold: overlooking one would start the work too early
+# parent_of <number>: the inception issue that a construction issue names, if any
+parent_of() {
+  local body
+  body="$(issue_body "$1")" || return 1
+  printf '%s\n' "$body" | tr -d '\r' | sed -n 's/^Inception: #\([0-9][0-9]*\).*/\1/p' | head -n 1
+}
+
+# waiting_for <number> [built ...]: open issues named in its "Depends on:" line, except
+# those built on the same branch. Also when the line is bold: overlooking one would
+# start the work too early
 waiting_for() {
   local deps dep state
-  deps="$(issue_body "$1")" || return 1
+  deps="$(issue_body "$1")" || return 1; shift
   deps="$(echo "$deps" | grep -iE '^[^[:alnum:]]*Depends on[^[:alnum:]]*:' | grep -oE '#[0-9]+' | tr -d '#')"
   for dep in $deps; do
+    case " $* " in *" $dep "*) continue ;; esac
     state="$(issue_state "$dep")" || return 1
     [ "$state" = closed ] || printf '#%s ' "$dep"
   done
@@ -184,11 +196,12 @@ start_change() {
 
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
-  local prompt asked open="" ended_with
+  local prompt asked open="" ended_with commands="$1" part=0
+  [ "$1" = construction ] && [ "$on" != "$id" ] && { part=1; commands=part; }
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
   # The pull request of a first round is open, but the agent did not say it is done.
   # With all rules again, a small model starts over and reads around for a long time.
-  [ "$1" = construction ] && [ ! -s "$work/change" ] && open="$(ready_pr "$id" | head -n 1)"
+  [ "$1" = construction ] && [ "$part" = 0 ] && [ ! -s "$work/change" ] && open="$(ready_pr "$id" | head -n 1)"
   if [ -n "$open" ]; then
     prompt="The pull request for this issue is open: $open
 An earlier session did the work, but did not say that it is finished. Only that is left for you.
@@ -200,6 +213,13 @@ Work one step at a time, as $SOTAI/steps.md describes. Do one step in this sessi
   fi
   [ "$1" = inception ] && [ -s "$work/check.txt" ] && prompt="$prompt
 The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
+  if [ "$part" = 1 ]; then
+    prompt="$prompt
+This issue is one part of inception issue #$on. All its parts are built on the branch sotai/$on. Do section 1 and 2 of the construction rules for this issue only, then use the command built. Do not deploy, and open no pull request: that comes after the last part."
+  elif [ "$1" = construction ] && [ "$stack" = 1 ] && [ ! -s "$work/change" ] && [ -z "$open" ]; then
+    prompt="$prompt
+This is an inception issue. All its construction issues are built on the branch sotai/$on: $(echo $parts | sed 's/[0-9][0-9]*/#&/g'). Do not build them again. Read what was reported on each of them, then do sections 3 and 4 of the construction rules for all of them together: test the whole, and open one pull request."
+  fi
   if [ "$1" = construction ] && [ -s "$work/change" ]; then
     # A long text would push the rules out of a small model's context.
     asked="It is in $work/comments.md. Read that file before anything else."
@@ -221,21 +241,22 @@ Phase: $1
 Task: $2
 Project: $slug, in $dir
 Default branch: $default_branch
+$([ "$1" != construction ] || echo "Your branch: sotai/$on")
 Git service: $service on $host
 Work folder: $work
 Other projects in the workspace:
 ${others:-none}
 
 Use these commands for issues and pull requests. They know the project and need no other options:
-$(bash "$SOTAI/bin/hub.sh" help "$1")"
+$(bash "$SOTAI/bin/hub.sh" help "$commands")"
   # The hooks in hooks/ read these. The git settings hold for this session only.
   local branch="" project_git
-  [ "$1" = construction ] && branch="sotai/$id"
+  [ "$1" = construction ] && branch="sotai/$on"
   project_git="$(cd "$dir" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" || return 1
   # perl's alarm stands in for timeout(1), which macOS does not have
   # In the background, so that a signal to stop reaches it at once.
   (export SOTAI SOTAI_DIR="$dir" SOTAI_PROJECT_GIT="$project_git" SOTAI_SLUG="$slug" SOTAI_SERVICE="$service" \
-      SOTAI_BRANCH="$branch" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
+      SOTAI_BRANCH="$branch" SOTAI_ISSUE="$id" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
       GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$SOTAI/hooks/git"
     cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
     "${SESSION_TIMEOUT:-7200}" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1 &
@@ -245,9 +266,9 @@ $(bash "$SOTAI/bin/hub.sh" help "$1")"
   return "$ended_with"
 }
 
-# progress <id>: changes when there is a new commit or the checklist moves
+# progress: changes when there is a new commit or the checklist moves
 progress() {
-  git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$1"
+  git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$on"
   grep -E '^[[:space:]]*- \[[ xX]\]' "$work/plan.md" 2>/dev/null
 }
 
@@ -301,7 +322,12 @@ answered_and_pushed() {
 finished() {
   case "$1" in
     inception) inception_done "$2" && check_inception "$2" ;;
-    construction) if [ -z "$3" ]; then answered_and_pushed "$2"; return; fi
+    construction)
+      if [ "$on" != "$2" ]; then
+        is_built "$2" || return
+        [ -z "$(left_behind "$dir" "$on")" ]; return
+      fi
+      if [ -z "$3" ]; then answered_and_pushed "$2"; return; fi
       [ "$3" = done ] && [ -n "$(ready_pr "$2")" ] && changed "$2" ;;
     operation) [ "$3" = done ] && [ -s "$work/report.md" ] ;;
   esac
@@ -326,7 +352,7 @@ takers() {
 }
 takes() { case " $(takers "$2" "$3") " in *" $1 "*) return 0 ;; esac; return 1; }
 
-# run_task <phase> <id> <task>: let the model $m try it. Sets result:
+# run_task <phase> <id> <task>: let the model $m try it, on the branch sotai/$on. Sets result:
 #   done       the result exists
 #   blocked    the model asked the developer for something, in a comment
 #   handed     the model may not go on, and another one takes over
@@ -351,7 +377,7 @@ run_task() {
     esac
   fi
 
-  if [ "$phase" = construction ]; then
+  if [ "$phase" = construction ] && [ "$on" = "$id" ]; then
     start_change "$id" || { reason="Could not read its pull request. "; return; }
     # The request for a change counts as a failure, and that may be one too many.
     takes "$m" "$phase" "$id" || { result=handed; return; }
@@ -364,8 +390,8 @@ run_task() {
       log "$m does not respond"
       reason="$m does not respond. "; return
     fi
-    n=$((n + 1)); before="$(progress "$id")"; rm -f "$work/status"
-    commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$id" || git -C "$dir" rev-parse HEAD)"
+    n=$((n + 1)); before="$(progress)"; rm -f "$work/status"
+    commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$on" || git -C "$dir" rev-parse HEAD)"
     echo "=== $(date '+%F %T') $m, session $n" >> "$work/agent.log"
     size="$(($(wc -c < "$work/agent.log")))"
     run_session "$phase" "$task"; rc=$?
@@ -379,8 +405,8 @@ run_task() {
     # that its pull request is finished.
     if [ "$mode" = whole ] && [ "$phase" = construction ]; then
       case "$status" in
-        done) [ -s "$work/change" ] && steps=2 ;;
-        '') [ -n "$(ready_pr "$id")" ] && steps=2 ;;
+        done) if [ -s "$work/change" ] || [ "$on" != "$id" ]; then steps=2; fi ;;
+        '') [ "$on" = "$id" ] && [ -n "$(ready_pr "$id")" ] && steps=2 ;;
       esac
     fi
     [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
@@ -389,7 +415,7 @@ run_task() {
       log "session $n ended with exit $rc"
       if ! alive; then reason="$m does not respond. "; return; fi
     fi
-    moved=moved; [ "$(progress "$id")" = "$before" ] && moved=still
+    moved=moved; [ "$(progress)" = "$before" ] && moved=still
     if [ "$mode" = step ] && [ "${JUDGE_MODE:-off}" != off ] && { [ "$rc" = 0 ] || [ "$rc" = 142 ]; }; then
       judge "$m" "$n" "$commit" "$size" "$moved"
       if [ "$JUDGE_MODE" = act ]; then
@@ -435,7 +461,7 @@ unapprove() {
 # check_errors: what the check found and no model fixed, for a comment
 check_errors() {
   [ -s "$work/check.txt" ] || return 0
-  printf '\n\nDo not approve the construction issues yet. These errors are left:\n\n%s' "$(sed 's/^error: /- /' "$work/check.txt")"
+  printf '\n\nNothing is built before these errors are fixed:\n\n%s' "$(sed 's/^error: /- /' "$work/check.txt")"
 }
 
 # report_unconfirmed <number>: tell the developer what the check could not confirm.
@@ -444,7 +470,7 @@ report_unconfirmed() {
   local found
   found="$(grep '^warning: ' "$work/checked.txt" 2>/dev/null | sed 's/^warning: /- /')"
   [ -n "$found" ] || return 0
-  comment_issue "$1" "Before you approve, look at what the check could not confirm. A name that the project does not mention is the agent's own choice:
+  comment_issue "$1" "The work goes on, but the check could not confirm this. A name that the project does not mention is the agent's own choice. If you do not agree, remove the label approve, and say so here:
 
 $found" || log "could not comment on #$1"
 }
@@ -461,8 +487,9 @@ unfinished() {
     comment_issue "$1" "No configured model could finish this. $(summary)$(check_errors)" \
       || log "could not comment on #$1"
   }
-  unapprove "$1"
-  notify "$slug #$1 needs you: $(summary) Label it approve again to retry. $(issue_url "$1")"
+  # The approval of an inception issue covers its parts, so the work on all of them stops.
+  unapprove "$on"
+  notify "$slug #$1 needs you: $(summary) Label #$on approve again to go on. $(issue_url "$1")"
 }
 
 run_inception() {
@@ -472,7 +499,7 @@ run_inception() {
   if [ "$result" = done ]; then
     report_unconfirmed "$1"
     deliver "$1" "$(issue_url "$1")"
-    notify "$slug #$1: construction issues are ready to approve.$later $(summary) $(issue_url "$1")"
+    notify "$slug #$1: the construction issues exist, and the work on them starts.$later $(summary) $(issue_url "$1")"
   else
     unfinished "$1"
   fi
@@ -482,6 +509,9 @@ run_construction() {
   local open url later
   run_task construction "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
+  if [ "$result" = done ] && [ "$on" != "$1" ]; then
+    log "$slug: #$1 is built on sotai/$on"; return
+  fi
   if [ "$result" = done ]; then
     unapprove "$1"
     url="$(ready_pr "$1" | head -n 1)"
@@ -526,31 +556,61 @@ settle() {
   done
 }
 
+# add_construction <number> <branch number> [built ...]: a task, unless it has to wait
+add_construction() {
+  local n="$1" on="$2" waits; shift 2
+  rested "construction-$n" && takes "$m" construction "$n" || return 0
+  if ! waits="$(waiting_for "$n" "$@")"; then log "$slug: could not read what #$n depends on"
+  elif [ -n "$waits" ]; then log "$slug: #$n waits for $waits"
+  else tasks="${tasks}construction $n $on
+"; fi
+}
+
+# find_parts <inception issue>: what is next on its branch: the construction issues that
+# are not built yet, or else the pull request. A new construction issue does not go into
+# a pull request that is open already.
+find_parts() {
+  local n="$1" i linked open built="" left=""
+  linked="$(linked_issues "$n" | sort -n; exit "${PIPESTATUS[0]}")" && open="$(open_pr "$n")" \
+    || { log "$slug: could not read the construction issues of #$n"; return; }
+  if [ -z "$open" ]; then
+    for i in $linked; do
+      is_built "$i"
+      case $? in
+        0) built="$built $i" ;;
+        1) left="$left $i" ;;
+        *) log "$slug: could not read #$i"; return ;;
+      esac
+    done
+    for i in $left; do add_construction "$i" "$n" $built; done
+    [ -z "$left" ] && [ -n "$built" ] || return 0
+  fi
+  add_construction "$n" "$n"
+}
+
 # find_tasks: set tasks to what the model $m may do in this project now, one
-# "<phase> <id>" on each line. Uses inceptions and constructions.
+# "<phase> <id> <branch number>" on each line. Uses inceptions and constructions.
 find_tasks() {
-  local n rc waits today
+  local n rc parent today
   tasks=""
   for n in $inceptions; do
-    rested "inception-$n" && takes "$m" inception "$n" || continue
     inception_done "$n"; rc=$?
     if [ "$rc" = 1 ] || { [ "$rc" = 0 ] && [ -e "$SOTAI/work/$name/inception-$n/unchecked" ]; }; then
-      tasks="${tasks}inception $n
+      rested "inception-$n" && takes "$m" inception "$n" && tasks="${tasks}inception $n $n
 "
-    fi
+    elif [ "$rc" = 0 ]; then find_parts "$n"; fi
   done
   for n in $constructions; do
-    rested "construction-$n" && takes "$m" construction "$n" || continue
-    if ! waits="$(waiting_for "$n")"; then log "$slug: could not read what #$n depends on"
-    elif [ -n "$waits" ]; then log "$slug: #$n waits for $waits"
-    else tasks="${tasks}construction $n
-"; fi
+    parent="$(parent_of "$n")" || { log "$slug: could not read #$n"; continue; }
+    # The approval of its inception issue covers it already.
+    [ -n "$parent" ] && printf '%s\n' "$inceptions" | grep -qx "$parent" && continue
+    add_construction "$n" "$n"
   done
   # Operation reports once a day, however often sotaispace runs.
   today="$(date +%F)"
   if grep -q '^## Production' "$dir/AGENTS.md" 2>/dev/null && rested "operation-$today" \
     && [ ! -e "$SOTAI/work/$name/operation-$today/reported" ] && takes "$m" operation "$today"; then
-    tasks="${tasks}operation $today
+    tasks="${tasks}operation $today -
 "
   fi
 }
@@ -570,7 +630,7 @@ run_operation() {
 # run_project: one task for the model $m, so that others get their turn in between.
 # Fails when it did nothing.
 run_project() {
-  local inceptions constructions tasks n phase id busy="$LOCK/projects/$name" wanted="$LOCK/wanted/$name" mine=1
+  local inceptions constructions tasks n phase id on stack parts busy="$LOCK/projects/$name" wanted="$LOCK/wanted/$name" mine=1
   if [ "$DRY" = 0 ]; then
     # Another model waits for this project, and it is that one's turn.
     if [ -n "$(find "$wanted" -mmin -10 2>/dev/null)" ] && [ "$(cat "$wanted" 2>/dev/null)" != "$m" ]; then return 1; fi
@@ -597,9 +657,11 @@ run_project() {
   [ "$DRY" = 1 ] || settle
 
   result=retry
-  while read -r phase id <&4; do
+  while read -r phase id on <&4; do
     [ -n "$phase" ] || continue
-    [ "$DRY" = 1 ] || echo "$phase $id" > "$busy/task"
+    [ "$DRY" = 1 ] || echo "$phase $id $on" > "$busy/task"
+    stack=0; parts=""
+    if [ "$phase" = construction ] && printf '%s\n' "$inceptions" | grep -qx "$id"; then stack=1; parts="$(linked_issues "$id" | sort -n)"; fi
     if [ "$phase" != operation ] && ! prepare; then
       notify_daily "$slug: skipped #$id, the clone has local changes, is not on the default branch, or cannot be updated."
       continue

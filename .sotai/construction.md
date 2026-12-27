@@ -1,18 +1,26 @@
 # Construction
 
-Input: one open issue labeled `construction` and `approve`.
-Result: a pull request that is built, deployed to staging, and tested there. The developer reviews and merges it.
+The prompt says which of these it is:
 
-You start on the project's default branch, up to date and with a clean working tree, or on the issue's branch where the previous session left it.
+| Input | Result | Do |
+|---|---|---|
+| **A part:** a construction issue of an approved inception issue. All parts share one branch | Built, tested, and pushed. No pull request yet | Sections 1 and 2, then `built` |
+| **The whole:** the inception issue, after its last part | One pull request for all parts, deployed to staging and tested there | Sections 3 and 4 |
+| **A single issue:** a construction issue the developer approved by itself | A pull request, deployed to staging and tested there | Sections 1 to 4 |
+| **A change:** an issue whose pull request is open | The pull request, changed as the developer asked | Section 1, then what the change needs |
+
+The developer reviews and merges the pull request.
+
+You start on the project's default branch, up to date and with a clean working tree, or on your branch where the previous session left it.
 
 ## 1. Branch
 
-Read the issue, the inception issue it names, and the project's `AGENTS.md`. Then work on the branch `sotai/<issue number>`:
+Read the issue, the inception issue it names, and the project's `AGENTS.md`. Then work on the branch the prompt names as yours:
 
 - If it does not exist, create it from `origin/<default branch>`.
-- If it exists, continue on it, and merge `origin/<default branch>` into it.
+- If it exists, continue on it, and merge `origin/<default branch>` into it. For a part, the commits of the parts before are there: build on them, and do not undo them.
 - If it has an open pull request, the developer approved the issue again to have it changed. What they ask is in `comments.md` in the work folder, collected from the reviews and all comments on the pull request; what you already answered is in `comments.old.md`. Do what it asks. A plan or a report from before does not answer them: sotaispace accepts `done` only when there is a new commit or an answer on the pull request.
-- If its pull request was already merged but the issue is open, comment on that and stop.
+- If the pull request of a single issue was already merged but the issue is open, comment on that and stop.
 
 ### When the developer corrects you
 
@@ -20,7 +28,7 @@ If a review or comment asks for something that will hold next time too, such as 
 
 ### Check the issue first
 
-The issue may be wrong, and code built on a wrong issue is wasted. Before the first change, compare it with the project's README, documents, and `AGENTS.md`, and open its sources. If it contradicts them, or rests on something that does not exist, build nothing: say in a comment what contradicts what, with the exact words, and end with the status `blocked`. What the issue marks as an assumption was approved with it.
+The issue may be wrong, and code built on a wrong issue is wasted. Before the first change, compare it with the project's README, documents, and `AGENTS.md`, and open its sources. If it contradicts them, or rests on something that does not exist, build nothing: say in a comment what contradicts what, with the exact words, and end with the status `blocked`. What the issue marks as an assumption was approved with it. Read the comments on the inception issue too: a review may have found something wrong in this issue.
 
 ## 2. Build
 
@@ -32,31 +40,41 @@ The issue may be wrong, and code built on a wrong issue is wasted. Before the fi
 5. When everything passes, [review](skills/review/SKILL.md) the change. If you fix something, go back to step 4.
 6. Push the branch.
 
+### When a part is built
+
+Write a comment for the issue to a file in the work folder: what was built, the test results, what was not tested, what you assumed, and what the developer should look at. Whoever makes the pull request knows only this. Return to the default branch, leave the working tree clean, and use the command `built`. It says what is missing, or ends the phase. The other parts are not your work.
+
+
 ### Adding AGENTS.md
 
 Copy [the template](templates/AGENTS.md) to the top of the project, and fill it in from what the repository shows: build files, scripts, CI, and deployment settings. Remove a line or a section that nothing in the repository supports, rather than guessing, and list in the pull request what you removed. Run the build and test commands you wrote, but do not deploy: the developer has not checked the Staging section yet.
 
 ## 3. Deploy and test on staging
 
-1. Deploy the branch as the **Staging** section of the project's `AGENTS.md` describes. Never guess a deployment target.
+For the whole, this covers every part: read each construction issue, with its comments, and test that the parts work together. Fix what fails with a commit that names the inception issue.
+
+1. Deploy the branch as the **Staging** section of the project's `AGENTS.md` on the default branch describes. Never guess a deployment target, and never use a section that is only on your branch: the developer has not checked it.
 2. Write `test-cases.yaml` in the work folder, following [templates/test-cases.yaml](templates/test-cases.yaml). Cover every "Done when" condition and the existing behavior that the change could break.
 3. Run the cases against staging and record the results in the file. On failure, fix the bug and go back to step 4 of Build.
 
-If the project has no Staging section, skip the deployment, run the cases locally, and say so in the pull request.
+If there is no such section on the default branch, skip the deployment, run the cases locally, and say so in the pull request.
 
 ## 4. Pull request
 
 Open a pull request from the branch to the default branch, or update the one that is open. Its description has:
 
-- the line `Closes #<issue number>`, so that merging closes the issue
-- what was built and why
+- what was built and why, for each part when there are several
 - the test results, and what was not tested
 - what the review found and you did not fix, and what you assumed
 - what the developer should look at, and do after merging
 
+The command `open-pr` adds the lines that close the issues when it is merged.
+
 If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer on the pull request: for each request, what you changed, or why you did not. Use the command `answer`.
 
-Do not merge it, and do not close the issue. Return to the default branch, and leave the working tree clean. Then use the command `finish`: it says what is missing, or ends the phase by writing `status` and `report.md` for you.
+Before you open the pull request for the whole, [review](skills/review/SKILL.md) the complete change against the inception issue. Each part was reviewed only by itself.
+
+Do not merge it, and do not close any issue. Return to the default branch, and leave the working tree clean. Then use the command `finish`: it says what is missing, or ends the phase by writing `status` and `report.md` for you.
 
 ## If you cannot finish
 

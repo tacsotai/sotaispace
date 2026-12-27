@@ -1,7 +1,7 @@
 # Inception
 
 Input: one open issue labeled `inception` and `approve`.
-Result: issues labeled `construction` that the developer can approve one by one.
+Result: issues labeled `construction`. sotaispace builds them right after this phase, one after the other on one branch, and hands the developer one pull request for all of them. Nobody checks them in between, so what is wrong in an issue ends up in the code.
 
 Do not change any file in the project in this phase.
 
@@ -31,15 +31,17 @@ Split the work into issues and create them in this project's repository, in the 
 
 - Look for construction issues that already belong to this inception issue first. Do not create them twice.
 - If the default branch has no `AGENTS.md`, or it still holds the `...` of [the template](templates/AGENTS.md), the first issue is "Add AGENTS.md", and every other issue depends on it. Do not create it twice for one project: if an open issue does this already, depend on that one.
-- Keep each issue small enough to build, test, and review as one pull request. It may produce code, documents, or both.
-- Write each body so that it can be approved without reading anything else:
+- Keep each issue small enough to build and test in one go. It may produce code, documents, or both.
+- Keep all of them together small enough for the developer to review as one pull request. If the request is larger, create only the issues for a first part that is useful by itself, and propose the rest in the closing comment, as inception issues to open.
+- If the request cannot be split without a decision that only the developer can make, do not guess: ask in a comment, and end with the status `blocked`.
+- Write each body so that it can be built without reading anything else:
   - the line `Inception: #<number>` first, on its own, exactly like this; sotaispace uses it to link the issues
   - **What** will be built
   - **Why**
   - **Done when**: conditions that a test or a command can check, including the unusual cases from the [corner checklist](skills/corner-checklist/SKILL.md)
   - **Assumptions** and **Out of scope**, when there are any. A technology, service, or limit that the project does not name is your proposal: say so here, with the reason
   - the line `Sources:`, and below it one line for each source of a claim, with its exact words
-  - the line `Depends on: #<number>, #<number>`, on its own, when it needs other construction issues first. sotaispace waits until those are closed, so list only real dependencies
+  - the line `Depends on: #<number>, #<number>`, on its own, when it needs other construction issues first. sotaispace builds those first. One from another inception issue has to be closed first, so list only real dependencies
 
 These three lines are read by a program. Write them in English and exactly like this, without bold and without a comment behind them:
 
@@ -67,10 +69,10 @@ Never change a quote or a claim only to get past the check. If the source does n
 
 ## 4. Review
 
-[Review](skills/review/SKILL.md) the issues you created, and correct them. Then run `"$SOTAI/bin/check.sh" inception <number of the inception issue>` and fix every `error`. sotaispace runs the same check when you finish, and the phase does not end before it passes. Never change an issue that is labeled `approve` already; name the problem in the closing comment.
+[Review](skills/review/SKILL.md) the issues you created, and correct them. Then run `"$SOTAI/bin/check.sh" inception <number of the inception issue>` and fix every `error`. sotaispace runs the same check when you finish, and the phase does not end before it passes. Never change an issue that is labeled `approve` or built already; name the problem in the closing comment.
 
 ## 5. Closing comment
 
-When all issues exist, comment on the inception issue: a short summary of the findings, the list of construction issues, effects on other projects, and any decision the developer has to make. Post it with the command `end-inception`, which tells sotaispace that the phase is complete. If you cannot complete the phase, use `comment` instead.
+When all issues exist, comment on the inception issue: a short summary of the findings, the list of construction issues, effects on other projects, and the assumptions the developer should know about. The work goes on without an answer. Post it with the command `end-inception`, which tells sotaispace that the phase is complete. If you cannot complete the phase, use `comment` instead.
 
-Leave the inception issue open. sotaispace closes it once all its construction issues are closed.
+Leave the inception issue open. Merging the pull request closes it.
