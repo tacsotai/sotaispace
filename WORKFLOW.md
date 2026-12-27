@@ -121,6 +121,36 @@ opt all "construction" issues of an "inception" issue are closed
 end
 ```
 
+## Daily review
+
+With a [strong model](README.md#the-daily-review-and-the-strong-model), every morning, before the developer looks at the results.
+
+```mermaid
+%%{init: {'sequence': {'mirrorActors': false}}}%%
+sequenceDiagram
+
+actor d as Developer
+box rgb(220, 252, 231) sotaispace
+  participant l as Local models
+  participant s as Strong model
+end
+actor A as Remote Repo A
+
+loop all the time
+  l->>A: construction issues, pull requests
+end
+loop 6:00 to 8:00: everything handed in and not reviewed yet
+  s->>A: read the issue and the result
+  s->>A: comment: passed, or what is wrong
+  s-->>d: notify
+end
+note over d,A: after 8:00
+d->>A: merge, or comment & label "approve" to the issue again
+opt the issue failed twice, or the success rate is too low
+  s->>A: take over the work
+end
+```
+
 ## Operation
 
 ```mermaid

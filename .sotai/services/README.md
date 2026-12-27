@@ -30,6 +30,7 @@ sotaispace needs a service with issues, labels, comments, and pull requests. To 
 | `open_issues` | Print the trusted open issues, one on each line: `#<number> <title> [<labels>]` |
 | `open_pr <number>` | Print the number of the open pull request from `sotai/<number>`, also when it is a draft |
 | `pr_text <number>` | Print the number, state, branch, title, and description of a pull request, to read |
+| `pr_state <number>` | Print `open`, `merged`, or `closed` for a pull request, given by its own number |
 | `comment_file <number> <file>` | Comment on an issue with the text in the file |
 | `comment_pr <number> <file>` | The same on a pull request |
 | `create_issue <title> <file>` | Create an issue labeled `construction`, and print its URL |

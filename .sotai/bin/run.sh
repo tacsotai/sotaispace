@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
 # One run: inception, construction, and operation for every project.
 #   run.sh [--dry-run] [project ...]
-#   run.sh --waiting <model>
 #   run.sh --scheduled
+#   run.sh --results
 # Without project names, it goes through every git repository in the workspace.
-# With --waiting, it does only the work that waited for that model; lend.sh uses this.
+# Every model works at the same time as the others, on another project: a project has
+# one clone and one staging environment, so only one task goes on there. The run ends
+# when no model finds anything to do.
 # With --scheduled, work that stopped with an error rests for an hour; schedule.sh uses this.
+# With --results, it only prints the success rate of each model.
 # All state lives on the issues and pull requests, so it can be stopped and started at any time.
 set -uo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE="$(dirname "$SOTAI")"
-DRY=0; WAITING=""; SCHEDULED=0
+DRY=0; SCHEDULED=0; SHOW=0
 case "${1:-}" in
   --dry-run) DRY=1; shift ;;
   --scheduled) SCHEDULED=1; shift ;;
-  --waiting) WAITING="${2:?model name}"; shift 2 ;;
+  --results) SHOW=1; shift ;;
 esac
 
 [ -f "$SOTAI/config.env" ] || { echo "Run .sotai/bin/install.sh first." >&2; exit 1; }
@@ -25,15 +28,21 @@ esac
 source "$SOTAI/bin/settings.sh"
 # shellcheck source=judge.sh
 source "$SOTAI/bin/judge.sh"
+# shellcheck source=results.sh
+source "$SOTAI/bin/results.sh"
 check_models || exit 1
 # Dates in logs and reports follow the schedule's time zone.
 [ -n "${TIMEZONE:-}" ] && export TZ="$TIMEZONE"
-case " $MODELS " in *" ${WAITING:-${MODELS##* }} "*) ;; *) echo "unknown model: $WAITING" >&2; exit 1 ;; esac
+[ "$SHOW" = 0 ] || { show_results; exit; }
+STRONG_MODEL="${STRONG_MODEL:-}"
+REVIEW_HOURS="${REVIEW_HOURS:-06:00-08:00}"
 
 MARKER='<!-- sotai:inception -->'
 ANSWER='<!-- sotai:answer -->'
+REVIEW='<!-- sotai:review -->'
+lane=""; session=""
 
-log() { echo "[$(date '+%F %T')] $*"; }
+log() { echo "[$(date '+%F %T')] ${lane:+$lane: }$*"; }
 notify() {
   log "notify: $1"
   [ "$DRY" = 1 ] || send "$1" || log "notification failed"
@@ -56,25 +65,16 @@ notify_daily() {
 LOCK="$SOTAI/.lock"
 while ! mkdir "$LOCK" 2>/dev/null; do
   if kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then
-    # A lent model stays connected meanwhile, and the other run may use it too.
-    [ -n "$WAITING" ] && { sleep 30; continue; }
     log "already running"; exit 0
   fi
   rm -rf "$LOCK"
 done
 echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
-trap 'exit 130' INT TERM
-
-# waiting/<model> lists the tasks that need a model that was away. A project's
-# tasks are removed once its issues are read, and written again if they still wait.
-tasks=""
-if [ -n "$WAITING" ]; then
-  tasks="$(cat "$SOTAI/waiting/$WAITING" 2>/dev/null)"
-  [ -n "$tasks" ] || { log "nothing waits for $WAITING"; exit 0; }
-elif [ "$DRY" = 0 ] && [ $# -eq 0 ]; then
-  rm -rf "$SOTAI/waiting"
-fi
+mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle"
+# Keep a Mac from idle sleep during the run. Closing the lid still puts it to sleep.
+# In a subshell of its own, or the last wait would wait for it too.
+if [ "$DRY" = 0 ] && command -v caffeinate >/dev/null; then (caffeinate -i -w $$ >/dev/null 2>&1 &); fi
 
 # approved <phase>: numbers of the approved open issues, oldest first
 approved() {
@@ -121,7 +121,8 @@ prepare() {
     *) return 1 ;;
   esac
   [ -z "$(git -C "$dir" status --porcelain)" ] || return 1
-  git -C "$dir" pull -q --ff-only
+  # Another model may be fetching at this moment.
+  git -C "$dir" pull -q --ff-only || { sleep 5; git -C "$dir" pull -q --ff-only; }
 }
 
 # collect_comments <pull request number>: write what the developer asked for to
@@ -145,6 +146,16 @@ collect_comments() {
   printf '%s' "$old" > "$work/comments.old.md"
 }
 
+# judged <pass|fail> <work folder>: the developer's own verdict on what was handed in.
+# It replaces the one of the review.
+judged() {
+  local at="${2##*/}" mine="$2/delivered-$lane"
+  # Two models may notice at the same moment. Only one can move the file.
+  mv "$2/delivered" "$mine" 2>/dev/null || return 0
+  record "$(sed -n 1p "$mine")" "$(sed -n 2p "$mine")" "${at%-*}" "${at##*-}" "$1" developer
+  rm -f "$mine"
+}
+
 # start_change <number>: did the developer approve the issue again to have its open
 # pull request changed? The plan of the first round, with every step checked, would
 # then pass for finished work, so put it aside. Do this once for each approval: a run
@@ -164,6 +175,7 @@ start_change() {
   answers="$(pr_comments_with "${url##*/}" "$ANSWER")" || return 1
   collect_comments "${url##*/}" || return 1
   log "$slug: the developer asked for a change of $url"
+  judged fail "$work"
   if [ -e "$work/plan.md" ]; then mv "$work/plan.md" "$work/plan.old.md" || return 1; fi
   rm -f "$work/stuck"
   printf '%s\n' "$approved" "$url" "$head" ${answers:+"$answers"} > "$work/change"
@@ -171,7 +183,7 @@ start_change() {
 
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
-  local prompt asked open=""
+  local prompt asked open="" ended_with
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
   # The pull request of a first round is open, but the agent did not say it is done.
   # With all rules again, a small model starts over and reads around for a long time.
@@ -220,11 +232,16 @@ $(bash "$SOTAI/bin/hub.sh" help "$1")"
   [ "$1" = construction ] && branch="sotai/$id"
   project_git="$(cd "$dir" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" || return 1
   # perl's alarm stands in for timeout(1), which macOS does not have
+  # In the background, so that a signal to stop reaches it at once.
   (export SOTAI SOTAI_DIR="$dir" SOTAI_PROJECT_GIT="$project_git" SOTAI_SLUG="$slug" SOTAI_SERVICE="$service" \
       SOTAI_BRANCH="$branch" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
       GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$SOTAI/hooks/git"
     cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
-    "${SESSION_TIMEOUT:-7200}" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1
+    "${SESSION_TIMEOUT:-7200}" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1 &
+  session=$!
+  wait "$session"; ended_with=$?
+  session=""
+  return "$ended_with"
 }
 
 # progress <id>: changes when there is a new commit or the checklist moves
@@ -289,23 +306,38 @@ finished() {
   esac
 }
 
-# run_task <phase> <id> <task>: try the phase's models in order. Sets result:
+# able <model> <phase> <id>: may this model do the task? Not when it got stuck on it.
+# With a strong model to take over, also not when work on the issue failed too often,
+# or when the model fails too much of this kind of work in this project.
+able() {
+  ! grep -qxF "$1" "$SOTAI/work/$name/$2-$3/stuck" 2>/dev/null || return 1
+  [ -n "$STRONG_MODEL" ] && [ "$1" != "$STRONG_MODEL" ] && [ "$2" != operation ] || return 0
+  [ "$(failures "$name" "$2" "$3")" -lt "${HAND_OVER_AFTER:-2}" ] && good_enough "$1" "$name" "$2"
+}
+
+# takers <phase> <id>: the models that may do the task now. The strong one comes in
+# when none of the others may, not when they are only away or busy.
+takers() {
+  local w out=""
+  for w in $(workers "$1"); do able "$w" "$1" "$2" && out="$out $w"; done
+  [ -z "$out" ] && [ -n "$STRONG_MODEL" ] && able "$STRONG_MODEL" "$1" "$2" && out="$STRONG_MODEL"
+  echo "$out"
+}
+takes() { case " $(takers "$2" "$3") " in *" $1 "*) return 0 ;; esac; return 1; }
+
+# run_task <phase> <id> <task>: let the model $m try it. Sets result:
 #   done       the result exists
 #   blocked    the model asked the developer for something, in a comment
+#   handed     the model may not go on, and another one takes over
 #   exhausted  every model got stuck
-#   retry      a model that could still do it was away or failed; see reason
+#   retry      the model was away or failed; see reason
 run_task() {
-  local phase="$1" id="$2" task="$3" m order steps n stalls before status rc away="" failed="" gave_up ended
-  local mode health cmd hours commit size moved verdict
+  local phase="$1" id="$2" task="$3" steps n=0 stalls=0 before status rc gave_up=1 ended
+  local commit size moved verdict
   work="$SOTAI/work/$name/$phase-$id"; result=retry; reason="dry run"
   log "$slug: $phase $id"
   [ "$DRY" = 1 ] && return
-  mkdir -p "$work"; rm -f "$work/report.md" "$work/status" "$work/failed"
-  case "$phase" in
-    inception) order="$INCEPTION_MODELS" ;;
-    construction) order="$CONSTRUCTION_MODELS" ;;
-    operation) order="$OPERATION_MODELS" ;;
-  esac
+  mkdir -p "$work"; rm -f "$work/report.md" "$work/status" "$work/failed-$m"
 
   if [ "$phase" = inception ]; then
     # The closing comment alone does not end the phase: until the check has passed,
@@ -318,82 +350,78 @@ run_task() {
     esac
   fi
 
-  if [ "$phase" = construction ] && ! start_change "$id"; then
-    reason="Could not read its pull request. "; return
+  if [ "$phase" = construction ]; then
+    start_change "$id" || { reason="Could not read its pull request. "; return; }
+    # The request for a change counts as a failure, and that may be one too many.
+    takes "$m" "$phase" "$id" || { result=handed; return; }
   fi
 
-  for m in $order; do
-    # Models that got stuck in an earlier run do not start over.
-    grep -qxF "$m" "$work/stuck" 2>/dev/null && continue
-    use_model "$m"
-    steps=1; [ "$mode" = step ] && steps="${MAX_STEPS:-30}"
-    n=0; stalls=0; gave_up=1
-    while [ "$n" -lt "$steps" ]; do
-      # Before every session, not only the first: a lending machine may leave in
-      # between, and the next model continues from the plan. The lock names the
-      # model first, so that a lender that marks itself as leaving at the same
-      # moment sees that it is still in use and waits.
-      echo "$m" > "$LOCK/model"
-      if ! available "$m"; then
-        if [ "$n" = 0 ]; then log "$m is not available"; else log "$m is no longer available"; fi
-        away="$away $m"; gave_up=0; break
+  steps=1; [ "$mode" = step ] && steps="${MAX_STEPS:-30}"
+  while [ "$n" -lt "$steps" ]; do
+    # Before every session, not only the first: a model server may stop in between.
+    if ! alive; then
+      log "$m does not respond"
+      reason="$m does not respond. "; return
+    fi
+    n=$((n + 1)); before="$(progress "$id")"; rm -f "$work/status"
+    commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$id" || git -C "$dir" rev-parse HEAD)"
+    echo "=== $(date '+%F %T') $m, session $n" >> "$work/agent.log"
+    size="$(($(wc -c < "$work/agent.log")))"
+    run_session "$phase" "$task"; rc=$?
+    status="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
+    finished "$phase" "$id" "$status"; ended=$?
+    [ "$ended" = 0 ] && { result=done; rm -f "$work/stuck"; return; }
+    [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
+    # A whole model gets one more session to fix what the check found.
+    [ "$mode" = whole ] && [ "$phase" = inception ] && [ -s "$work/check.txt" ] && steps=2
+    # The same when it says a change is done that is not there, or forgets to say
+    # that its pull request is finished.
+    if [ "$mode" = whole ] && [ "$phase" = construction ]; then
+      case "$status" in
+        done) [ -s "$work/change" ] && steps=2 ;;
+        '') [ -n "$(ready_pr "$id")" ] && steps=2 ;;
+      esac
+    fi
+    [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
+    [ "$status" = stuck ] && break
+    if [ "$rc" != 0 ]; then
+      log "session $n ended with exit $rc"
+      if ! alive; then reason="$m does not respond. "; return; fi
+    fi
+    moved=moved; [ "$(progress "$id")" = "$before" ] && moved=still
+    if [ "$mode" = step ] && [ "${JUDGE_MODE:-off}" != off ] && { [ "$rc" = 0 ] || [ "$rc" = 142 ]; }; then
+      judge "$m" "$n" "$commit" "$size" "$moved"
+      if [ "$JUDGE_MODE" = act ]; then
+        case "$verdict" in progress) moved=moved ;; stuck) moved=still ;; esac
       fi
-      [ "$n" = 0 ] && log "$m starts"
-      n=$((n + 1)); before="$(progress "$id")"; rm -f "$work/status"
-      commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$id" || git -C "$dir" rev-parse HEAD)"
-      echo "=== $(date '+%F %T') $m, session $n" >> "$work/agent.log"
-      size="$(($(wc -c < "$work/agent.log")))"
-      run_session "$phase" "$task"; rc=$?
-      rm -f "$LOCK/model"
-      status="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
-      finished "$phase" "$id" "$status"; ended=$?
-      [ "$ended" = 0 ] && { result=done; rm -f "$work/stuck"; return; }
-      [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
-      # A whole model gets one more session to fix what the check found.
-      [ "$mode" = whole ] && [ "$phase" = inception ] && [ -s "$work/check.txt" ] && steps=2
-      # The same when it says a change is done that is not there, or forgets to say
-      # that its pull request is finished.
-      if [ "$mode" = whole ] && [ "$phase" = construction ]; then
-        case "$status" in
-          done) [ -s "$work/change" ] && steps=2 ;;
-          '') [ -n "$(ready_pr "$id")" ] && steps=2 ;;
-        esac
-      fi
-      [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
-      [ "$status" = stuck ] && break
-      if [ "$rc" != 0 ]; then
-        log "$m: session $n ended with exit $rc"
-        if ! alive; then away="$away $m"; gave_up=0; break; fi
-      fi
-      moved=moved; [ "$(progress "$id")" = "$before" ] && moved=still
-      if [ "$mode" = step ] && [ "${JUDGE_MODE:-off}" != off ] && { [ "$rc" = 0 ] || [ "$rc" = 142 ]; }; then
-        judge "$m" "$n" "$commit" "$size" "$moved"
-        if [ "$JUDGE_MODE" = act ]; then
-          case "$verdict" in progress) moved=moved ;; stuck) moved=still ;; esac
-        fi
-      fi
-      if [ "$moved" = still ]; then stalls=$((stalls + 1)); else stalls=0; fi
-      if [ "$stalls" -ge "${STALL_STEPS:-3}" ] || [ "$n" -ge "$steps" ]; then
-        # A crash or a usage limit says nothing about the model, so it may try
-        # again next time. A step that runs into the time limit (142) counts as stuck.
-        if [ "$rc" != 0 ] && { [ "$mode" = whole ] || [ "$rc" != 142 ]; }; then
-          failed="$failed $m"; gave_up=0
-        fi
-        break
-      fi
-    done
-    rm -f "$LOCK/model"
-    if [ "$gave_up" = 1 ]; then log "$m is stuck"; echo "$m" >> "$work/stuck"; fi
+    fi
+    if [ "$moved" = still ]; then stalls=$((stalls + 1)); else stalls=0; fi
+    if [ "$stalls" -ge "${STALL_STEPS:-3}" ] || [ "$n" -ge "$steps" ]; then
+      # A crash or a usage limit says nothing about the model, so it may try
+      # again next time. A step that runs into the time limit (142) counts as stuck.
+      if [ "$rc" != 0 ] && { [ "$mode" = whole ] || [ "$rc" != 142 ]; }; then gave_up=0; fi
+      break
+    fi
   done
 
-  if [ -n "$away$failed" ]; then
-    reason="${away:+not available:$away. }${failed:+stopped with an error:$failed. }"
-    [ -z "$failed" ] || touch "$work/failed"
-    mkdir -p "$SOTAI/waiting"
-    for m in $away; do echo "$name/$phase-$id" >> "$SOTAI/waiting/$m"; done
-  else
-    result=exhausted; rm -f "$work/stuck"
+  if [ "$gave_up" = 0 ]; then
+    reason="$m stopped with an error. "; touch "$work/failed-$m"; return
   fi
+  log "$m is stuck"
+  echo "$m" >> "$work/stuck"
+  [ "$phase" = operation ] || record "$(date +%s)" "$m" "$phase" "$id" fail run
+  if [ -n "$(takers "$phase" "$id")" ]; then result=handed
+  else result=exhausted; rm -f "$work/stuck"; fi
+}
+
+# deliver <number> <URL>: keep who handed this in, for the review and the success
+# rate. The strong model is not rated. Sets later, what to add to the notification.
+deliver() {
+  later=""
+  rm -f "$work/delivered" "$work/reviewed"
+  [ "$m" != "$STRONG_MODEL" ] || return 0
+  printf '%s\n' "$(date +%s)" "$m" "$2" > "$work/delivered"
+  [ -z "$STRONG_MODEL" ] || later=" $STRONG_MODEL reviews it at $REVIEW_HOURS."
 }
 
 summary() { head -n 1 "$work/report.md" 2>/dev/null | sed 's/^#* *//' | cut -c 1-300; }
@@ -422,7 +450,9 @@ $found" || log "could not comment on #$1"
 
 # unfinished <number>: hand the issue back, or keep the approval and try again
 unfinished() {
-  if [ "$result" = retry ]; then
+  if [ "$result" = handed ]; then
+    log "$slug: #$1 goes to:$(at="${work##*/}"; printf ' %s' $(takers "${at%-*}" "$1"))"; return
+  elif [ "$result" = retry ]; then
     notify_daily "$slug #$1 waits: ${reason}It will be retried. $(issue_url "$1")"
     return
   fi
@@ -435,23 +465,27 @@ unfinished() {
 }
 
 run_inception() {
+  local later
   run_task inception "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ]; then
     report_unconfirmed "$1"
-    notify "$slug #$1: construction issues are ready to approve. $(summary) $(issue_url "$1")"
+    deliver "$1" "$(issue_url "$1")"
+    notify "$slug #$1: construction issues are ready to approve.$later $(summary) $(issue_url "$1")"
   else
     unfinished "$1"
   fi
 }
 
 run_construction() {
-  local open
+  local open url later
   run_task construction "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ]; then
     unapprove "$1"
-    notify "$slug #$1: the pull request is ready to review. $(summary) $(ready_pr "$1")"
+    url="$(ready_pr "$1" | head -n 1)"
+    deliver "$1" "$url"
+    notify "$slug #$1: the pull request is ready to review.$later $(summary) $url"
   else
     if [ "$result" = exhausted ] && [ ! -s "$work/report.md" ]; then
       open="$(ready_pr "$1" | head -n 1)"
@@ -461,15 +495,10 @@ run_construction() {
   fi
 }
 
-# selected <phase-id>: with --waiting, only the tasks that waited for that model.
-# With --scheduled, not a task that failed within the last hour: with a short
-# interval, a crash or a usage limit would start new sessions without end.
-selected() {
-  if [ -n "$WAITING" ]; then
-    printf '%s\n' "$tasks" | grep -qxF "$name/$1"
-  elif [ "$SCHEDULED" = 1 ]; then
-    [ -z "$(find "$SOTAI/work/$name/$1/failed" -mmin -60 2>/dev/null)" ]
-  fi
+# rested <phase-id>: with --scheduled, not a task on which this model failed within the
+# last hour: a crash or a usage limit would start new sessions without end.
+rested() {
+  [ "$SCHEDULED" = 0 ] || [ -z "$(find "$SOTAI/work/$name/$1/failed-$m" -mmin -60 2>/dev/null)" ]
 }
 
 # Close an inception issue once every construction issue that names it is closed.
@@ -484,87 +513,272 @@ finish_inception() {
     && notify "$slug #$n is complete. $(issue_url "$n")"
 }
 
-run_project() {
-  local inceptions constructions todo="" build="" waits n rc today
-  if ! inceptions="$(approved inception)" || ! constructions="$(approved construction)"; then
-    notify_daily "$slug: could not read the issues."; return
-  fi
-  if [ -n "$WAITING" ]; then
-    awk -v p="$name/" 'index($0, p) != 1' "$SOTAI/waiting/$WAITING" > "$LOCK/waiting" \
-      && mv "$LOCK/waiting" "$SOTAI/waiting/$WAITING"
-  fi
-  for n in $inceptions; do
-    selected "inception-$n" || continue
-    inception_done "$n"; rc=$?
-    if [ "$rc" = 1 ] || { [ "$rc" = 0 ] && [ -e "$SOTAI/work/$name/inception-$n/unchecked" ]; }; then todo="$todo $n"; fi
+# settle: what did the developer do with the pull requests that were handed in?
+settle() {
+  local f
+  for f in "$SOTAI/work/$name"/construction-*/delivered; do
+    [ -s "$f" ] || continue
+    case "$(pr_state "$(sed -n '3s,.*/,,p' "$f")" 2>/dev/null)" in
+      merged) judged pass "${f%/delivered}" ;;
+      closed) judged fail "${f%/delivered}" ;;
+    esac
   done
+}
 
+# find_tasks: set tasks to what the model $m may do in this project now, one
+# "<phase> <id>" on each line. Uses inceptions and constructions.
+find_tasks() {
+  local n rc waits today
+  tasks=""
+  for n in $inceptions; do
+    rested "inception-$n" && takes "$m" inception "$n" || continue
+    inception_done "$n"; rc=$?
+    if [ "$rc" = 1 ] || { [ "$rc" = 0 ] && [ -e "$SOTAI/work/$name/inception-$n/unchecked" ]; }; then
+      tasks="${tasks}inception $n
+"
+    fi
+  done
   for n in $constructions; do
-    selected "construction-$n" || continue
+    rested "construction-$n" && takes "$m" construction "$n" || continue
     if ! waits="$(waiting_for "$n")"; then log "$slug: could not read what #$n depends on"
     elif [ -n "$waits" ]; then log "$slug: #$n waits for $waits"
-    else build="$build $n"; fi
+    else tasks="${tasks}construction $n
+"; fi
   done
-
-  if [ -n "$todo$build" ]; then
-    if prepare; then
-      for n in $todo; do run_inception "$n"; done
-      for n in $build; do
-        prepare || { notify_daily "$slug: skipped from #$n, the clone is not clean or not up to date."; break; }
-        run_construction "$n"
-      done
-    else
-      notify_daily "$slug: skipped, the clone has local changes, is not on the default branch, or cannot be updated."
-    fi
-  fi
-  for n in $inceptions; do finish_inception "$n"; done
-
   # Operation reports once a day, however often sotaispace runs.
   today="$(date +%F)"
-  if grep -q '^## Production' "$dir/AGENTS.md" 2>/dev/null && selected "operation-$today" \
-    && [ ! -e "$SOTAI/work/$name/operation-$today/reported" ]; then
-    run_task operation "$today" "report on production"
-    [ "$DRY" = 1 ] && return
-    [ "$result" = retry ] || touch "$work/reported"
-    case "$result" in
-      done) notify "$slug operation: $(summary) Full report: $work/report.md" ;;
-      retry) notify_daily "$slug operation: no report. $reason" ;;
-      *) notify "$slug operation: no report. $(summary) See $work/agent.log" ;;
-    esac
+  if grep -q '^## Production' "$dir/AGENTS.md" 2>/dev/null && rested "operation-$today" \
+    && [ ! -e "$SOTAI/work/$name/operation-$today/reported" ] && takes "$m" operation "$today"; then
+    tasks="${tasks}operation $today
+"
   fi
+}
+
+run_operation() {
+  run_task operation "$1" "report on production"
+  [ "$DRY" = 1 ] && return
+  case "$result" in retry|handed) ;; *) touch "$work/reported" ;; esac
+  case "$result" in
+    done) notify "$slug operation: $(summary) Full report: $work/report.md" ;;
+    retry) notify_daily "$slug operation: no report. $reason" ;;
+    handed) ;;
+    *) notify "$slug operation: no report. $(summary) See $work/agent.log" ;;
+  esac
+}
+
+# run_project: one task for the model $m, so that others get their turn in between.
+# Fails when it did nothing.
+run_project() {
+  local inceptions constructions tasks n phase id busy="$LOCK/projects/$name" wanted="$LOCK/wanted/$name" mine=1
+  if [ "$DRY" = 0 ]; then
+    # Another model waits for this project, and it is that one's turn.
+    if [ -n "$(find "$wanted" -mmin -10 2>/dev/null)" ] && [ "$(cat "$wanted" 2>/dev/null)" != "$m" ]; then return 1; fi
+    # Without a task, the other model only looks what there is to do: wait for it.
+    until mkdir "$busy" 2>/dev/null; do
+      [ ! -s "$busy/task" ] || { mine=0; break; }
+      kill -0 $$ 2>/dev/null || return 1
+      sleep 1
+    done
+  fi
+  if ! inceptions="$(approved inception)" || ! constructions="$(approved construction)"; then
+    [ "$mine" = 0 ] || rm -rf "$busy"
+    notify_daily "$slug: could not read the issues."; return 1
+  fi
+  find_tasks
+  if [ "$mine" = 0 ]; then
+    # Ask for the next turn, unless all there is to do is being done right now.
+    tasks="$(printf '%s' "$tasks" | grep -vxF -- "$(cat "$busy/task" 2>/dev/null)")"
+    [ -z "$tasks" ] || echo "$m" > "$wanted"
+    return 1
+  fi
+  [ "$(cat "$wanted" 2>/dev/null)" = "$m" ] && rm -f "$wanted"
+  for n in $inceptions; do finish_inception "$n"; done
+  [ "$DRY" = 1 ] || settle
+
+  result=retry
+  while read -r phase id <&4; do
+    [ -n "$phase" ] || continue
+    [ "$DRY" = 1 ] || echo "$phase $id" > "$busy/task"
+    if [ "$phase" != operation ] && ! prepare; then
+      notify_daily "$slug: skipped #$id, the clone has local changes, is not on the default branch, or cannot be updated."
+      continue
+    fi
+    "run_$phase" "$id"
+    # What has to wait does not hold up the rest.
+    [ "$result" = retry ] || break
+  done 4<<< "$tasks"
+  if [ "$result" = handed ]; then
+    # Wake the one that takes over.
+    read -r n _ <<< "$(takers "$phase" "$id")"
+    echo "$n" > "$wanted"
+  fi
+  rm -rf "$busy"
+  [ "$result" != retry ]
+}
+
+# review_project: let the strong model review what the others handed in, while they
+# work on. It gets its own checkout, and what it says goes to the pull request or the
+# issue. It changes nothing there: the developer decides.
+review_project() {
+  local f of
+  [ "$DRY" = 1 ] || settle
+  for f in "$SOTAI/work/$name"/inception-*/delivered "$SOTAI/work/$name"/construction-*/delivered; do
+    of="${f%/delivered}"
+    [ -s "$f" ] && [ ! -e "$of/reviewed" ] && rested "daily-review-${of##*/}" || continue
+    within_hours "$REVIEW_HOURS" || return 0
+    run_review "$of"
+  done
+}
+
+# run_review <work folder of the work>
+run_review() {
+  local clone="$dir" of="$1" at="${1##*/}" kind when who url ref what verdict word
+  local dir work id
+  kind="${at%-*}"; id="${at##*-}"
+  { read -r when; read -r who; read -r url; } < "$of/delivered"
+  log "$slug: review $at by $who"
+  [ "$DRY" = 1 ] && return
+  work="$SOTAI/work/$name/daily-review-$at"; dir="$work/tree"
+  ref="origin/$default_branch"; what="the construction issues that came out of inception issue #$id"
+  [ "$kind" = construction ] && { ref="origin/sotai/$id"; what="pull request ${url##*/}, made for construction issue #$id"; }
+  mkdir -p "$work"; rm -f "$work/status" "$work/report.md" "$work/failed-$m"
+  git -C "$clone" fetch -q
+  git -C "$clone" worktree remove --force "$dir" 2>/dev/null; rm -rf "$dir"; git -C "$clone" worktree prune
+  if ! git -C "$clone" worktree add -q --detach "$dir" "$ref"; then
+    log "$slug: could not check out $ref"; touch "$work/failed-$m"; return
+  fi
+  echo "=== $(date '+%F %T') $m" >> "$work/agent.log"
+  run_session daily-review "review $what"
+  git -C "$clone" worktree remove --force "$dir"
+  verdict="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
+  case "$verdict" in pass) word=passed ;; fail) word="found problems" ;; *) verdict="" ;; esac
+  if [ -z "$verdict" ] || [ ! -s "$work/report.md" ]; then
+    log "$slug: the review of $at gave no verdict; see $work/agent.log"; touch "$work/failed-$m"; return
+  fi
+  # The developer may have decided, or asked for a change, in the meantime.
+  [ "$(head -n 1 "$of/delivered" 2>/dev/null)" = "$when" ] || return
+  { printf '**Review by %s: %s**\n\n' "$m" "$word"; cat "$work/report.md"; printf '\n\n%s\n' "$REVIEW"; } > "$work/comment.md"
+  if [ "$kind" = construction ]; then comment_pr "${url##*/}" "$work/comment.md"; else comment_file "$id" "$work/comment.md"; fi \
+    || { log "could not comment on $url"; touch "$work/failed-$m"; return; }
+  echo "$verdict" > "$of/reviewed"
+  record "$when" "$who" "$kind" "$id" "$verdict" review
+  # Nobody merges an inception, so the review is the last word on it.
+  [ "$kind" = construction ] || rm -f "$of/delivered"
+  notify "$slug #$id: the review $word. $(summary) $url"
 }
 
 # sotaispace's own repository is not a project, even when another clone of it is here.
 self="$(find_remote "$WORKSPACE" && echo "$host/$slug" | tr '[:upper:]' '[:lower:]')"
 
-# Every project in the workspace, as "folder<TAB>host<TAB>owner/repo<TAB>service"
-projects=""
-for d in "$WORKSPACE"/*/; do
-  [ -e "$d/.git" ] || continue
-  if find_remote "$d"; then
-    [ "$(echo "$host/$slug" | tr '[:upper:]' '[:lower:]')" = "$self" ] \
-      && { log "skipped $(basename "$d"): a clone of sotaispace itself"; continue; }
-    git -C "$d" fetch -q || log "could not fetch $d"
-    projects="$projects$(basename "$d")	$host	$slug	$service
+# find_projects: every project in the workspace, as "folder<TAB>host<TAB>owner/repo<TAB>service"
+find_projects() {
+  local d
+  projects=""
+  for d in "$WORKSPACE"/*/; do
+    [ -e "$d/.git" ] || continue
+    if find_remote "$d"; then
+      [ "$(echo "$host/$slug" | tr '[:upper:]' '[:lower:]')" = "$self" ] \
+        && { log "skipped $(basename "$d"): a clone of sotaispace itself"; continue; }
+      # Not while a session works there.
+      [ -d "$LOCK/projects/$(basename "$d")" ] || git -C "$d" fetch -q || log "could not fetch $d"
+      projects="$projects$(basename "$d")	$host	$slug	$service
 "
-  else
-    log "skipped $(basename "$d"): its origin is not on a known Git service"
-  fi
-done
+    else
+      log "skipped $(basename "$d"): its origin is not on a known Git service"
+    fi
+  done
+}
 
+# each_project <function> [project ...]: call it for each project. Succeeds when one
+# of the calls did.
+each_project() {
+  local call="$1" match wanted did=1; shift
+  while IFS='	' read -r name host slug service <&3; do
+    if [ $# -gt 0 ]; then
+      match=0
+      for wanted in "$@"; do [ "${wanted%/}" = "$name" ] && match=1; done
+      [ "$match" = 1 ] || continue
+    fi
+    dir="$WORKSPACE/$name"
+    others="$(printf '%s' "$projects" | awk -F '\t' -v me="$name" -v ws="$WORKSPACE" '$1 != me { print "- " $1 " (" $2 "/" $3 "), in " ws "/" $1 }')"
+    if use_service && service_open; then "$call" && did=0
+    else log "skipped $name: cannot read $host/$slug"; fi
+  done 3< <(printf '%s' "$projects")
+  return "$did"
+}
+
+# turns <model ...>: the projects these models wait for
+turns() {
+  local f m
+  for f in "$LOCK/wanted"/*; do
+    [ -f "$f" ] || continue
+    for m in "$@"; do [ "$(cat "$f" 2>/dev/null)" != "$m" ] || basename "$f"; done
+  done
+}
+forget_turns() { local w; turns "$1" | while IFS= read -r w; do rm -f "$LOCK/wanted/$w"; done; }
+
+# run_lane <models> [project ...]: work until the run ends. When there is nothing to
+# do, look again every five minutes, as long as another lane works.
+run_lane() {
+  local models="$1" m w did i first=1 mode health cmd; shift
+  local idle="$LOCK/idle/${models%% *}"
+  while kill -0 $$ 2>/dev/null; do   # not without the run that started it
+    did=0
+    for m in $models; do forget_turns "$m"; done
+    [ "$first" = 1 ] || find_projects   # new projects, and what was pushed since
+    first=0
+    for m in $models; do
+      lane="$m"; use_model "$m"
+      if ! alive; then
+        notify_daily "$m does not respond. The work waits for it, or goes on with other models."; continue
+      fi
+      if [ "$m" = "$STRONG_MODEL" ] && within_hours "$REVIEW_HOURS"; then each_project review_project "$@"; fi
+      each_project run_project "$@" && did=1
+    done
+    [ "$DRY" = 0 ] || return 0
+    SCHEDULED=1   # what failed just now rests, also in a run started by hand
+    [ "$did" = 0 ] || continue
+    # A lane that waits for its turn is not idle: the run must not end before it had it.
+    [ -n "$(turns $models)" ] || touch "$idle"
+    i=0
+    while [ "$i" -lt 60 ]; do
+      [ ! -e "$LOCK/stop" ] || return 0
+      sleep 5; i=$((i + 1))
+      for w in $(turns $models); do [ -d "$LOCK/projects/$w" ] || break 2; done
+    done
+    rm -f "$idle"
+    [ ! -e "$LOCK/stop" ] || return 0
+  done
+}
+
+find_projects
 for wanted in "$@"; do
   printf '%s' "$projects" | cut -f 1 | grep -qxF -- "${wanted%/}" || log "no such project: $wanted"
 done
 
-while IFS='	' read -r name host slug service <&3; do
-  if [ $# -gt 0 ]; then
-    match=0
-    for wanted in "$@"; do [ "${wanted%/}" = "$name" ] && match=1; done
-    [ "$match" = 1 ] || continue
-  fi
-  dir="$WORKSPACE/$name"
-  others="$(printf '%s' "$projects" | awk -F '\t' -v me="$name" -v ws="$WORKSPACE" '$1 != me { print "- " $1 " (" $2 "/" $3 "), in " ws "/" $1 }')"
-  if use_service && service_open; then run_project
-  else log "skipped $name: cannot read $host/$slug"; fi
-done 3< <(printf '%s' "$projects")
+if [ "$DRY" = 1 ]; then
+  while read -r models <&5; do run_lane "$models" "$@"; done 5<<< "$(lanes)"
+  exit
+fi
+
+pids=""; count=0
+trap 'kill $pids 2>/dev/null; wait; exit 130' INT TERM
+while read -r models <&5; do
+  (
+    trap 'touch "$LOCK/idle/${models%% *}"' EXIT
+    trap '[ -z "$session" ] || kill "$session" 2>/dev/null; exit 143' TERM
+    run_lane "$models" "$@"
+  ) &
+  pids="$pids $!"; count=$((count + 1))
+done 5<<< "$(lanes)"
+# The run ends when all lanes are idle at the same time, and none is about to take over.
+while :; do
+  sleep 1
+  [ -z "$(ls "$LOCK/wanted")" ] || continue
+  [ "$(find "$LOCK/idle" -type f | wc -l)" -ge "$count" ] || continue
+  touch "$LOCK/stop"
+  [ "$(find "$LOCK/idle" -type f | wc -l)" -ge "$count" ] && break
+  rm -f "$LOCK/stop"
+done
+wait
 log "finished"

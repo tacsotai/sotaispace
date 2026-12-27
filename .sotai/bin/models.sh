@@ -17,44 +17,63 @@ model() {
   printf -v "MODEL_CMD_$name" '%q ' "$@"
 }
 
-# hours <name> <workday hours> <free day hours>
-# Called from config.env after the model's own line, to use the model only then.
-hours() {
-  case " $MODELS " in *" ${1:-} "*) ;; *) echo "config.env: hours for an unknown model: hours $*" >&2; exit 1 ;; esac
-  # shellcheck disable=SC2086 # each argument may hold several ranges
-  if [ $# != 3 ] || ! check_hours $2 $3; then echo "config.env: wrong hours line: hours $*" >&2; exit 1; fi
-  printf -v "MODEL_HOURS_$1" '%s|%s' "$2" "$3"
-}
-
-# use_model <name>: set mode, health, cmd, and hours
+# use_model <name>: set mode, health, and cmd
 use_model() {
   local v
   v="MODEL_MODE_$1"; mode="${!v}"
   v="MODEL_HEALTH_$1"; health="${!v}"
   v="MODEL_CMD_$1"; eval "cmd=(${!v})"
-  v="MODEL_HOURS_$1"; hours="${!v-}"
 }
 
 # alive: does the model chosen with use_model respond?
 alive() { [ "$health" = - ] || curl -sf --max-time 5 -o /dev/null "$health"; }
 
-# available <name>: may the model chosen with use_model start a session now?
-# Not outside its hours. A lending machine whose time has ended marks itself as
-# leaving: its session finishes, but no new one starts.
-available() {
-  [ -z "$hours" ] || within_hours "${hours%%|*}" "${hours#*|}" "$SOTAI/holidays.txt" || return 1
-  [ ! -e "$SOTAI/leaving/$1" ] && alive
+# phase_models <phase>: the models config.env names for it
+phase_models() {
+  case "$1" in
+    inception) echo "$INCEPTION_MODELS" ;;
+    construction) echo "$CONSTRUCTION_MODELS" ;;
+    operation) echo "$OPERATION_MODELS" ;;
+  esac
+}
+
+# workers <phase>: the models that share its work. The strong model is not one of
+# them, unless it is the only one: it gets what they cannot do.
+workers() {
+  local m out=""
+  for m in $(phase_models "$1"); do [ "$m" = "${STRONG_MODEL:-}" ] || out="$out $m"; done
+  echo "${out:-${STRONG_MODEL:-}}"
+}
+
+# lanes: one line for each server, with the models in use there. Models on the same
+# server take turns; the others work at the same time.
+lanes() {
+  local m seen=" "
+  for m in $INCEPTION_MODELS $CONSTRUCTION_MODELS $OPERATION_MODELS ${STRONG_MODEL:-}; do
+    case "$seen" in *" $m "*) continue ;; esac
+    seen="$seen$m "
+    use_model "$m"
+    [ "$health" = - ] && health="-$m"
+    printf '%s\t%s\n' "$health" "$m"
+  done | awk -F '\t' '!($1 in at) { at[$1] = ++n } { l[at[$1]] = l[at[$1]] " " $2 } END { for (i = 1; i <= n; i++) print substr(l[i], 2) }'
 }
 
 # check_models: every phase needs at least one model, and only defined ones
 check_models() {
-  local phase v m err
-  err="$(check_days)" || { echo "config.env: $err" >&2; return 1; }
+  local phase v m
   for phase in INCEPTION CONSTRUCTION OPERATION; do
     v="${phase}_MODELS"
     [ -n "${!v:-}" ] || { echo "config.env: $v is empty" >&2; return 1; }
     for m in ${!v}; do
       case " $MODELS " in *" $m "*) ;; *) echo "config.env: $v names an unknown model: $m" >&2; return 1 ;; esac
     done
+  done
+  [ -n "${STRONG_MODEL:-}" ] || return 0
+  case " $MODELS " in *" $STRONG_MODEL "*) ;; *) echo "config.env: STRONG_MODEL names an unknown model: $STRONG_MODEL" >&2; return 1 ;; esac
+  v="MODEL_MODE_$STRONG_MODEL"
+  [ "${!v}" = whole ] || { echo "config.env: STRONG_MODEL must be a whole model: $STRONG_MODEL" >&2; return 1; }
+  check_hours "${REVIEW_HOURS:-06:00-08:00}" || { echo "config.env: REVIEW_HOURS must be a range such as 06:00-08:00: $REVIEW_HOURS" >&2; return 1; }
+  for v in "HAND_OVER_AFTER=${HAND_OVER_AFTER:-2}" "PASS_RATE=${PASS_RATE:-70}" "RATE_MIN=${RATE_MIN:-5}" "RATE_RESULTS=${RATE_RESULTS:-10}" "RATE_DAYS=${RATE_DAYS:-14}"; do
+    [[ "${v#*=}" =~ ^[1-9][0-9]*$ ]] || { echo "config.env: ${v%%=*} must be a whole number above 0: ${v#*=}" >&2; return 1; }
   done
 }

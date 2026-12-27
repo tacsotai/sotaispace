@@ -82,6 +82,8 @@ pr_text() {
     | "# Merge request \(.iid) (\($state)\(if .draft then ", draft" else "" end), branch \(.source_branch)): \(.title)\n\n\(.description // "")"'
 }
 
+pr_state() { api "/merge_requests/$1" | jq -er 'if .state == "opened" then "open" else .state end'; }
+
 comment_file() { api "/issues/$1/notes" -X POST -f "body=$(cat "$2")" >/dev/null; }
 comment_pr() { api "/merge_requests/$1/notes" -X POST -f "body=$(cat "$2")" >/dev/null; }
 create_issue() {

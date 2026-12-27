@@ -3,7 +3,6 @@
 # because launchd cannot schedule in another time zone.
 #   schedule.sh          start the run if a start time has passed since the last check
 #   schedule.sh --show   check the settings and print the next start
-#   schedule.sh --now    start the run now; a machine that lends at set hours uses this
 set -uo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE="$(dirname "$SOTAI")"
@@ -12,7 +11,7 @@ WORKSPACE="$(dirname "$SOTAI")"
 source "$SOTAI/bin/settings.sh"
 
 fail() { echo "$(date '+[%F %T]') $1" >&2; exit 1; }
-RUN_AT="${RUN_AT:-03:00}"; every="${RUN_EVERY:-24h}"; zone="${TIMEZONE:-}"
+RUN_AT="${RUN_AT:-03:00}"; every="${RUN_EVERY:-10m}"; zone="${TIMEZONE:-}"
 [[ "$RUN_AT" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || fail "RUN_AT must be HH:MM: $RUN_AT"
 minutes=0
 if [[ "$every" =~ ^([1-9][0-9]{0,3})([mh])$ ]]; then
@@ -54,17 +53,18 @@ slots() {
 if [ "${1:-}" = "--show" ]; then
   if [ "$minutes" = 1440 ]; then how="every day at $RUN_AT"; else how="every $every, counted from $RUN_AT"; fi
   echo "sotaispace runs $how, ${zone:-system} time. Next start: $(slots next)"
+  if [ -n "${STRONG_MODEL:-}" ] && [ "$minutes" -gt 60 ]; then
+    echo "Note: $STRONG_MODEL reviews only during ${REVIEW_HOURS:-06:00-08:00}. With RUN_EVERY=\"$every\", no run may start then. Use 1h or less." >&2
+  fi
   exit 0
 fi
 
 # While another run is going on, do not use up the start time: it starts afterwards.
 kill -0 "$(cat "$SOTAI/.lock/pid" 2>/dev/null)" 2>/dev/null && exit 0
 
-if [ "${1:-}" != "--now" ]; then
-  due="$(slots due "$(cat "$SOTAI/.last-check" 2>/dev/null)")" || exit 1
-  [ "$due" = hold ] || date +%s > "$SOTAI/.last-check"
-  [ "$due" = run ] || exit 0
-fi
+due="$(slots due "$(cat "$SOTAI/.last-check" 2>/dev/null)")" || exit 1
+[ "$due" = hold ] || date +%s > "$SOTAI/.last-check"
+[ "$due" = run ] || exit 0
 # Frequent runs fill the log. Keep one older part.
 if [ -f "$SOTAI/run.log" ] && [ "$(($(wc -c < "$SOTAI/run.log")))" -gt 5000000 ]; then
   cp "$SOTAI/run.log" "$SOTAI/run.log.1" && : > "$SOTAI/run.log"
