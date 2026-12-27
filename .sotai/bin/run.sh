@@ -72,6 +72,9 @@ done
 echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
 mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle"
+# Keep a Mac from idle sleep during the run. Closing the lid still puts it to sleep.
+# In a subshell of its own, or the last wait would wait for it too.
+if [ "$DRY" = 0 ] && command -v caffeinate >/dev/null; then (caffeinate -i -w $$ >/dev/null 2>&1 &); fi
 
 # approved <phase>: numbers of the approved open issues, oldest first
 approved() {
