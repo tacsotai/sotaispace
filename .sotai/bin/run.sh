@@ -72,6 +72,7 @@ done
 echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
 mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle"
+echo 0 > "$LOCK/news"
 # Keep a Mac from idle sleep during the run. Closing the lid still puts it to sleep.
 # In a subshell of its own, or the last wait would wait for it too.
 if [ "$DRY" = 0 ] && command -v caffeinate >/dev/null; then (caffeinate -i -w $$ >/dev/null 2>&1 &); fi
@@ -613,7 +614,8 @@ run_project() {
     echo "$n" > "$wanted"
   fi
   rm -rf "$busy"
-  [ "$result" != retry ]
+  [ "$result" != retry ] || return 1
+  news
 }
 
 # review_project: let the strong model review what the others handed in, while they
@@ -717,13 +719,18 @@ turns() {
 }
 forget_turns() { local w; turns "$1" | while IFS= read -r w; do rm -f "$LOCK/wanted/$w"; done; }
 
+# news: something changed that may give another model work, such as a finished part.
+# Lanes that found nothing before that look again.
+news() { echo "$RANDOM$RANDOM$RANDOM" > "$LOCK/news"; }
+
 # run_lane <models> [project ...]: work until the run ends. When there is nothing to
-# do, look again every five minutes, as long as another lane works.
+# do, look again at news and every five minutes, as long as another lane works. The file
+# in idle/ holds the news the lane knew when it looked.
 run_lane() {
-  local models="$1" m w did i first=1 mode health cmd; shift
+  local models="$1" m w did i seen first=1 mode health cmd; shift
   local idle="$LOCK/idle/${models%% *}"
   while kill -0 $$ 2>/dev/null; do   # not without the run that started it
-    did=0
+    did=0; seen="$(cat "$LOCK/news")"
     for m in $models; do forget_turns "$m"; done
     [ "$first" = 1 ] || find_projects   # new projects, and what was pushed since
     first=0
@@ -739,10 +746,11 @@ run_lane() {
     SCHEDULED=1   # what failed just now rests, also in a run started by hand
     [ "$did" = 0 ] || continue
     # A lane that waits for its turn is not idle: the run must not end before it had it.
-    [ -n "$(turns $models)" ] || touch "$idle"
+    [ -n "$(turns $models)" ] || echo "$seen" > "$idle"
     i=0
     while [ "$i" -lt 60 ]; do
       [ ! -e "$LOCK/stop" ] || return 0
+      [ "$(cat "$LOCK/news")" = "$seen" ] || break
       sleep 5; i=$((i + 1))
       for w in $(turns $models); do [ -d "$LOCK/projects/$w" ] || break 2; done
     done
@@ -765,19 +773,20 @@ pids=""; count=0
 trap 'kill $pids 2>/dev/null; wait; exit 130' INT TERM
 while read -r models <&5; do
   (
-    trap 'touch "$LOCK/idle/${models%% *}"' EXIT
+    trap 'echo gone > "$LOCK/idle/${models%% *}"' EXIT
     trap '[ -z "$session" ] || kill "$session" 2>/dev/null; exit 143' TERM
     run_lane "$models" "$@"
   ) &
   pids="$pids $!"; count=$((count + 1))
 done 5<<< "$(lanes)"
+# all_idle: did every lane find nothing to do, and know the latest news?
+all_idle() { [ "$(cat "$LOCK/idle"/* 2>/dev/null | grep -cxF -e gone -e "$(cat "$LOCK/news")")" -ge "$count" ]; }
 # The run ends when all lanes are idle at the same time, and none is about to take over.
 while :; do
   sleep 1
-  [ -z "$(ls "$LOCK/wanted")" ] || continue
-  [ "$(find "$LOCK/idle" -type f | wc -l)" -ge "$count" ] || continue
+  [ -z "$(ls "$LOCK/wanted")" ] && all_idle || continue
   touch "$LOCK/stop"
-  [ "$(find "$LOCK/idle" -type f | wc -l)" -ge "$count" ] && break
+  all_idle && break
   rm -f "$LOCK/stop"
 done
 wait
