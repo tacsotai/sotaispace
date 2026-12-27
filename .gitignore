@@ -12,8 +12,5 @@
 /.sotai/.lock/
 /.sotai/.last-check
 /.sotai/.notified
-/.sotai/lend/lend.env
-/.sotai/lend/*.log
-/.sotai/lend/.lock/
 
 .DS_Store

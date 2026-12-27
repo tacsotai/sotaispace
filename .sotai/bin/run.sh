@@ -358,7 +358,7 @@ run_task() {
 
   steps=1; [ "$mode" = step ] && steps="${MAX_STEPS:-30}"
   while [ "$n" -lt "$steps" ]; do
-    # Before every session, not only the first: a lent machine may leave in between.
+    # Before every session, not only the first: a model server may stop in between.
     if ! alive; then
       log "$m does not respond"
       reason="$m does not respond. "; return
