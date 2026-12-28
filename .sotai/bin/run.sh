@@ -255,12 +255,18 @@ size_rule() {
   else echo "One session can build about $lines lines, code, tests, and documents together. When the whole request fits in that, create one construction issue for all of it."; fi
 }
 
+# notes_rule: how to answer one question of a review, so that a session that is cut off
+# leaves what it found. A long conversation is shortened as well, and forgets it.
+notes_rule() {
+  echo "Do not keep results for the end: as soon as you tried something, add a line below the question with your tools, what you tried and what came out, before you try the next thing. When lines are there already, an earlier session tried that: do not try it again, go on from there. When you tried what matters most, or after $(($(session_limit) / 120)) minutes at the latest, make the line \"- [x]\", with the finding and what you did not try. Do not check lines with [x] again."
+}
+
 # step_rule <phase>: how much of the plan this session does. A review that was cut off
 # goes on with one question for each session, whatever the size is.
 step_rule() {
   local size; size="$(work_size "$1")"
   if grep -qE '^[[:space:]]*- \[ \]' "$work/review.md" 2>/dev/null && { [ "$size" = small ] || was_cut_off "$1" "$id"; }; then
-    echo "A review is under way, and only one question of it is your work now. Take the first open line in $work/review.md, check only that, and write the answer into the file with your tools: \"- [x]\", then the finding or what you tried. Then stop. Do not check lines with [x] again. Mark the review done in plan.md only when no line is open."
+    echo "A review is under way, and only one question of it is your work now. Take the first open line in $work/review.md, and check only that. $(notes_rule) Then stop. Mark the review done in plan.md only when no line is open."
     return
   fi
   case "$size" in
@@ -277,7 +283,7 @@ alone_rule() {
   if [ "$health" = - ]; then echo "You may start a subagent for a review."
   else echo "Start no subagent: the model server answers one session at a time, and two would take hours. Review yourself, with notes in review.md as the review rules say."; fi
   [ "$1" != final-check ] && was_cut_off "$1" "$id" && grep -qE '^[[:space:]]*- \[ \]' "$work/review.md" 2>/dev/null || return 0
-  echo "An earlier session was cut off during the review. Go on with the first open line in $work/review.md. Check only that, write the answer into the file with your tools, \"- [x]\" and what you found or tried, and only then take the next one. Do not check lines with [x] again."
+  echo "An earlier session was cut off during the review. Go on with the first open line in $work/review.md. Check only that, and then take the next one. $(notes_rule)"
 }
 
 # run_session <phase> <task>: one session of the model chosen with use_model

@@ -21,9 +21,10 @@ Start with what matters most: does it do what was asked, then what makes it fail
 Keep notes in `review.md` in the work folder, or in the file you are told:
 
 1. Before you read the change, create the file: first the commit you review, then each question below that applies, as a line `- [ ] ...`, the most important first.
-2. Take the first open line. When you have the answer, write it into the file before you do anything else: `- [x] ...`, with the finding or what you checked, in one line. Then take the next one.
+2. Take the first open line. After each thing you try for it, add one line below it: what you tried, and what came out. Do that before you try the next thing, not at the end: a session can be cut off, and a long conversation is shortened.
+3. When you have the answer, make the line `- [x] ...`, with the finding in one line, and what you did not try if it matters. Then take the next one.
 
-If the file is there already and names the same commit, an earlier session was cut off. Do not start over, and do not check again what has an answer: go on with the first open line.
+If the file is there already and names the same commit, an earlier session was cut off. Do not start over, and do not check again what has an answer or a result below it: go on with the first open line.
 
 ## Construction issues
 
