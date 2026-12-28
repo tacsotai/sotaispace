@@ -37,6 +37,16 @@ For local models, start from [templates/opencode.json](templates/opencode.json),
 
 After sessions were stopped at the limit, the size does not grow again until the model or its command changes. A review that was cut off goes on one question at a time at any size, because its answers were lost when a model kept them for the end. The questions themselves stay the same: only how they are spread changes. `.sotai/bin/run.sh --sessions` shows the size. Set `WORK_SIZE` to choose it yourself.
 
+How long until the size fits, for each model and phase:
+
+| What | Needs |
+|---|---|
+| A first value | the measurement, a minute or two |
+| More work, on a fast machine | five sessions |
+| Less work | two sessions that were stopped, so two time limits: at least four hours |
+
+In a trial on the faster of two machines, five sessions took about an hour. `--sessions` says how many sessions are missing, and about how long they take at the pace so far. This is about the amount of work only. Whether a model builds well takes more: five issues that you merged or sent back (`RATE_MIN`).
+
 **Finding the right limits:** sotaispace records how long each session takes and how it ends. `.sotai/bin/run.sh --sessions` shows it for each model and phase, and proposes a setting when two or more sessions met the same limit. It changes nothing by itself. The records stay on the machine, in `.sotai/sessions.tsv`, and hold no text from your issues or code. They count only as long as the command of the model stays the same: when you change its model or context elsewhere, such as in the model server, delete the file. Replies that met the output limit are recognized for OpenCode only, and only when it reports them.
 
 ## The check and the strong model

@@ -51,6 +51,18 @@ was_cut_off() {
   awk -F '\t' -v n="$name" -v p="$1" -v i="$2" '$5 == n && $6 == p && $7 == i && $9 == "timeout" { f = 1 } END { exit !f }' "$SESSIONS" 2>/dev/null
 }
 
+# size_basis: for the records of the model $m in one phase on standard input, what its
+# size rests on, and how long it takes until they can say more
+size_basis() {
+  [ "${WORK_SIZE:-auto}" = auto ] || { echo "set in config.env"; return; }
+  awk -F '\t' '{ all += $2 } $9 == "timeout" { late++ }
+    END {
+      if (late > 1) print "from " NR " sessions, " late " of them stopped at the time limit"
+      else if (NR >= 5) print "from " NR " sessions"
+      else { k = 5 - NR; print "a first value. " k " more session" (k > 1 ? "s" : "") " can tell, about " int(k * all / NR / 60 + 0.5) " min of work" }
+    }'
+}
+
 # show_sessions: for the developer, what the latest sessions of each model show, and
 # which settings they speak for. It changes nothing.
 show_sessions() {
@@ -71,7 +83,7 @@ show_sessions() {
         print "  ended: " out (still ? " (" still " without progress)" : "")
       }'
     propose "$p" <<< "$rows"
-    [ "$mode" != step ] || echo "  Work for one session: $(work_size "$p")"
+    [ "$mode" != step ] || echo "  Work for one session: $(work_size "$p"), $(size_basis <<< "$rows")"
   done <<< "$(cut -f 3,6 "$SESSIONS" | sort -u)"
 }
 
