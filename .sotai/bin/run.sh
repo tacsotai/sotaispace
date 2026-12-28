@@ -270,6 +270,14 @@ step_rule() {
   esac
 }
 
+# alone_rule <phase>: may a "whole" model start a subagent? A model with a health URL runs
+# on a server that answers one session at a time. Two agents there lose their place at
+# every reply.
+alone_rule() {
+  if [ "$health" = - ]; then echo "You may start a subagent for a review."
+  else echo "Start no subagent: the model server answers one session at a time, and two would take hours. Review yourself, with notes in review.md as the review rules say."; fi
+}
+
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
   local prompt asked why open="" ended_with commands="$1" part=0 limit
@@ -288,6 +296,8 @@ It tells you if something is still missing."
   elif [ "$mode" = step ]; then prompt="$prompt
 Work one step at a time, as $SOTAI/steps.md describes. $(step_rule "$1")"
   fi
+  [ "$mode" != whole ] || prompt="$prompt
+$(alone_rule "$1")"
   [ "$1" = inception ] && [ -s "$work/check.txt" ] && prompt="$prompt
 The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
   [ "$1" = inception ] && prompt="$prompt
