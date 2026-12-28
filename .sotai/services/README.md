@@ -35,6 +35,7 @@ sotaispace needs a service with issues, labels, comments, and pull requests. To 
 | `comment_file <number> <file>` | Comment on an issue with the text in the file |
 | `comment_pr <number> <file>` | The same on a pull request |
 | `create_issue <title> <file>` | Create an issue labeled `construction`, and print its URL |
+| `update_issue <number> <file>` | Replace the text of an issue |
 | `create_pr <branch> <title> <file>` | Open a pull request to the default branch, and print its URL |
 | `update_pr <number> <title> <file>` | Change the title and the description of a pull request |
 | `draft_pr <number>`, `ready_pr_again <number>` | Turn a pull request into a draft, or mark it ready |

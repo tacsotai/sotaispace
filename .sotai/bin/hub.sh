@@ -31,6 +31,7 @@ help() {
     echo "$me ready                           mark it ready" ;;
   esac
   case "${1:-all}" in inception|part|construction|all)
+    echo "$me correct-issue <number> <file>   replace the text of a construction issue that sotaispace wrote. The file holds the whole new text"
     echo "$me comment <number> <file>         comment on an issue" ;;
   esac
   echo "<file> is a file you wrote before, with the text in Markdown. Never put the text itself on the command line."
@@ -134,6 +135,16 @@ case "$command" in
     need $# 2 2; text_file "$2"; connect
     bash "$SOTAI/bin/check.sh" draft "$2" || fail "the issue was not created. Fix every line that starts with error, then run this again."
     create_issue "$1" "$2" || fail "could not create the issue. Look with \"$me issues\" whether it exists before you try again." ;;
+  correct-issue)
+    need $# 2 2; n="$(number "$1")" || exit 1; text_file "$2"; connect
+    parent="${SOTAI_BRANCH#sotai/}"; parent="${parent:-${SOTAI_ISSUE:-}}"
+    old="$(issue_body "$n")" && state="$(issue_state "$n")" || fail "could not read issue #$n. Try again later."
+    [ -n "$parent" ] && [ "$state" = open ] && printf '%s\n' "$old" | tr -d '\r' | grep -qx "Inception: #$parent" \
+      || fail "#$n is not an open construction issue of the inception issue you work on. Comment on it instead."
+    grep -qx "Inception: #$parent" "$2" || fail "the text must keep the line: Inception: #$parent"
+    bash "$SOTAI/bin/check.sh" draft "$2" || fail "the issue was not changed. Fix every line that starts with error, then run this again."
+    update_issue "$n" "$2" || fail "could not change issue #$n."
+    echo "Changed the text of issue #$n. Say in a comment what was wrong." ;;
   end-inception)
     need $# 2 2; n="$(number "$1")" || exit 1; text_file "$2"; connect
     comment_file "$n" "$(with_line "$2" '<!-- sotai:inception -->')" || fail "could not comment on issue #$n."
