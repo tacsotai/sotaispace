@@ -272,10 +272,12 @@ step_rule() {
 
 # alone_rule <phase>: may a "whole" model start a subagent? A model with a health URL runs
 # on a server that answers one session at a time. Two agents there lose their place at
-# every reply.
+# every reply. After a session that was cut off, its review goes on from the notes.
 alone_rule() {
   if [ "$health" = - ]; then echo "You may start a subagent for a review."
   else echo "Start no subagent: the model server answers one session at a time, and two would take hours. Review yourself, with notes in review.md as the review rules say."; fi
+  [ "$1" != final-check ] && was_cut_off "$1" "$id" && grep -qE '^[[:space:]]*- \[ \]' "$work/review.md" 2>/dev/null || return 0
+  echo "An earlier session was cut off during the review. Go on with the first open line in $work/review.md. Check only that, write the answer into the file with your tools, \"- [x]\" and what you found or tried, and only then take the next one. Do not check lines with [x] again."
 }
 
 # run_session <phase> <task>: one session of the model chosen with use_model
