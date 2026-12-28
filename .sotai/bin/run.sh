@@ -234,7 +234,7 @@ start_change() {
   log "$slug: the developer asked for a change of $url"
   judged fail "$work"
   if [ -e "$work/plan.md" ]; then mv "$work/plan.md" "$work/plan.old.md" || return 1; fi
-  rm -f "$work/stuck"
+  rm -f "$work/stuck" "$work/review.md"
   printf '%s\n' "$approved" "$url" "$head" ${answers:+"$answers"} > "$work/change"
 }
 
@@ -283,6 +283,7 @@ Do what it asks. The plan must cover each point. Work from before that, in plan.
 When everything is pushed, answer on the pull request with the command answer. That ends the work."
   fi
   prompt="$prompt
+This session is stopped at $(perl -MPOSIX=strftime -e 'print strftime("%H:%M", localtime(time + shift))' "$limit"), $((limit / 60)) minutes from now. What is not in a file or a commit by then is lost.
 
 Phase: $1
 Task: $2
@@ -319,10 +320,11 @@ $(bash "$SOTAI/bin/hub.sh" help "$commands")"
   return "$ended_with"
 }
 
-# progress: changes when there is a new commit or the checklist moves
+# progress: changes when there is a new commit, the checklist moves, or a review notes more
 progress() {
   git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$on"
   grep -E '^[[:space:]]*- \[[ xX]\]' "$work/plan.md" 2>/dev/null
+  cat "$work/review.md" 2>/dev/null
 }
 
 # check_inception <number>: do its construction issues hold against the facts?
@@ -781,7 +783,7 @@ review_project() {
 # run_review <work folder of the work> [inception issue it is a part of]
 run_review() {
   local clone="$dir" of="$1" part="${2:-}" at="${1##*/}" kind when who url ref what verdict word
-  local dir work id on stack=0 parts="" rows bad issue by at_time one to start size rc end
+  local dir work id on stack=0 parts="" rows bad issue by at_time one to start size rc end commit
   kind="${at%-*}"; id="${at##*-}"; on="$id"
   { read -r when; read -r who; read -r url; } < "$of/delivered"
   log "$slug: review $at by $who"
@@ -802,6 +804,10 @@ run_review() {
   if ! git -C "$clone" worktree add -q --detach "$dir" "$ref"; then
     log "$slug: could not check out $ref"; touch "$work/failed-$m"; return
   fi
+  # The notes of a review that was cut off are good for the same commit only.
+  commit="$(git -C "$dir" rev-parse HEAD) $when"
+  [ "$(cat "$work/commit" 2>/dev/null)" = "$commit" ] || rm -f "$work/review.md"
+  echo "$commit" > "$work/commit"
   echo "=== $(date '+%F %T') $m" >> "$work/agent.log"
   size="$(($(wc -c < "$work/agent.log")))"; start="$(date +%s)"
   run_session daily-review "review $what"; rc=$?
@@ -841,7 +847,7 @@ run_review() {
     # Its model fixes it before the pull request, or the strong one after too many failures.
     cp "$work/report.md" "$of/findings.md"
     [ ! -e "$of/plan.md" ] || mv "$of/plan.md" "$of/plan.old.md"
-    rm -f "$of/delivered" "$of/reviewed" "$of/stuck"
+    rm -f "$of/delivered" "$of/reviewed" "$of/stuck" "$of/review.md"
     news
   fi
   # Nobody merges an inception, so the review is the last word on it.
