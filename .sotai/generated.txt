@@ -1,0 +1,81 @@
+# Files that build and test tools create, for each language. files.sh reads this.
+#
+#   [Language] the files that show that a project uses it
+#   name       only tools write this. It never stops the work, and is not committed
+#   ? name     depends on the project. It stops the work, with a hint
+#
+# Names are written as in .gitignore. A folder that a tool marked as its own, such as
+# target/ with CACHEDIR.TAG, needs no line: see tool_folders in files.sh.
+# Derived from https://github.com/github/gitignore (CC0).
+
+[Python] *.py pyproject.toml setup.py requirements.txt
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+*.egg-info/
+.venv/
+? build/
+? dist/
+? htmlcov/
+
+[JavaScript] package.json
+node_modules/
+.next/
+.nuxt/
+.eslintcache
+*.tsbuildinfo
+? dist/
+? out/
+? build/
+? coverage/
+
+[Java] pom.xml build.gradle build.gradle.kts settings.gradle settings.gradle.kts *.java *.kt
+.gradle/
+.kotlin/
+*.class
+? target/
+? build/
+
+[C#] *.csproj *.fsproj *.vbproj *.sln *.slnx
+obj/
+TestResults/
+bin/Debug/
+bin/Release/
+? artifacts/
+
+[Go] go.mod
+*.coverprofile
+? *.test
+
+[Rust] Cargo.toml
+? target/
+
+[C] CMakeLists.txt Makefile *.c *.cc *.cpp
+CMakeFiles/
+CMakeCache.txt
+*.o
+? build/
+
+[Ruby] Gemfile *.gemspec
+.bundle/
+vendor/bundle/
+? coverage/
+? tmp/
+
+[PHP] composer.json
+.phpunit.result.cache
+.phpunit.cache/
+? vendor/
+
+[Swift] Package.swift *.xcodeproj project.pbxproj
+.build/
+xcuserdata/
+
+[Dart] pubspec.yaml
+.dart_tool/
+? build/
+
+[Terraform] *.tf
+.terraform/

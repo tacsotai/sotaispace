@@ -19,6 +19,9 @@ help() {
     echo "$me create-issue \"<title>\" <file>   check the text in the file, and create a construction issue from it"
     echo "$me end-inception <number> <file>   post the closing comment on the inception issue" ;;
   esac
+  case "${1:-all}" in part)
+    echo "$me gitignore                       add what tools create in this project to its .gitignore" ;;
+  esac
   case "${1:-all}" in part|all)
     echo "$me built <file>                    say that this construction issue is built. The file holds the comment for it" ;;
   esac
@@ -26,6 +29,7 @@ help() {
     echo "$me open-pr \"<title>\" <file>        open the pull request of your branch, or update its title and description"
     echo "$me answer <file>                   answer the developer on the pull request of your branch"
     echo "$me finish <file>                   say that all work is done. The file holds one plain sentence for the developer"
+    echo "$me gitignore                       add what tools create in this project to its .gitignore"
     echo "$me checks                          wait for the checks of that pull request"
     echo "$me draft                           turn that pull request into a draft"
     echo "$me ready                           mark it ready" ;;
@@ -180,6 +184,11 @@ The pull request is a draft. Run: $me ready"
     [ -z "$left" ] || fail "the work is not finished yet. Do this, then run this again: $left"
     cp "$1" "$work/report.md" && echo done > "$work/status" || fail "could not write to $work."
     echo "Finished. Stop now." ;;
+  gitignore)
+    need $# 0 0; dir="${SOTAI_DIR:-$PWD}"
+    # shellcheck source=files.sh
+    source "$SOTAI/bin/files.sh"
+    add_ignored "$dir" || fail "could not write to .gitignore." ;;
   checks) need $# 0 0; connect; n="$(my_pr)" || exit 1; pr_checks "$n" ;;
   draft|ready)
     need $# 0 0; connect; n="$(my_pr)" || exit 1
