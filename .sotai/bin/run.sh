@@ -31,8 +31,6 @@ esac
 [ -f "$SOTAI/path.env" ] && source "$SOTAI/path.env"
 # shellcheck source=settings.sh
 source "$SOTAI/bin/settings.sh"
-# shellcheck source=judge.sh
-source "$SOTAI/bin/judge.sh"
 # shellcheck source=results.sh
 source "$SOTAI/bin/results.sh"
 # shellcheck source=sessions.sh
@@ -415,7 +413,7 @@ takes() { case " $(takers "$2" "$3") " in *" $1 "*) return 0 ;; esac; return 1; 
 #   retry      the model was away or failed; see reason
 run_task() {
   local phase="$1" id="$2" task="$3" steps n=0 stalls=0 before status rc gave_up=1 ended
-  local commit size moved verdict start end
+  local size moved start end
   work="$SOTAI/work/$name/$phase-$id"; result=retry; reason="dry run"
   log "$slug: $phase $id"
   [ "$DRY" = 1 ] && return
@@ -446,7 +444,6 @@ run_task() {
       reason="$m does not respond. "; return
     fi
     n=$((n + 1)); before="$(progress)"; rm -f "$work/status"
-    commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$on" || git -C "$dir" rev-parse HEAD)"
     echo "=== $(date '+%F %T') $m, session $n" >> "$work/agent.log"
     size="$(($(wc -c < "$work/agent.log")))"; start="$(date +%s)"
     run_session "$phase" "$task"; rc=$?
@@ -478,12 +475,6 @@ run_task() {
     if [ "$rc" != 0 ]; then
       [ "$rc" = 142 ] || log "session $n ended with exit $rc"
       if ! alive; then reason="$m does not respond. "; return; fi
-    fi
-    if [ "$mode" = step ] && [ "${JUDGE_MODE:-off}" != off ] && { [ "$rc" = 0 ] || [ "$rc" = 142 ]; }; then
-      judge "$m" "$n" "$commit" "$size" "$moved"
-      if [ "$JUDGE_MODE" = act ]; then
-        case "$verdict" in progress) moved=moved ;; stuck) moved=still ;; esac
-      fi
     fi
     if [ "$moved" = still ]; then stalls=$((stalls + 1)); else stalls=0; fi
     if [ "$stalls" -ge "${STALL_STEPS:-3}" ] || [ "$n" -ge "$steps" ]; then

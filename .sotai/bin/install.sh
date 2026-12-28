@@ -21,15 +21,6 @@ for m in $MODELS; do
   command -v "${cmd[0]}" >/dev/null || { echo "Missing command for the model $m: ${cmd[0]} (see .sotai/config.env)" >&2; exit 1; }
   alive || echo "Note: the model $m does not respond now ($health)"
 done
-case "${JUDGE_MODE:-off}" in
-  off) ;;
-  log|act)
-    command -v jq >/dev/null || { echo "Missing command: jq (the judge needs it)" >&2; exit 1; }
-    curl -sf --max-time 5 "$JUDGE_URL/api/tags" | jq -e --arg m "$JUDGE_MODEL" 'any(.models[]; .name == $m)' >/dev/null 2>&1 \
-      || echo "Note: the judge $JUDGE_MODEL is not available now at $JUDGE_URL"
-    ;;
-  *) echo "JUDGE_MODE must be off, log, or act: $JUDGE_MODE" >&2; exit 1 ;;
-esac
 printf 'export PATH=%q\n' "$PATH" > "$SOTAI/path.env"
 schedule="$("$SOTAI/bin/schedule.sh" --show)" || exit 1
 # Count start times from now on, so that installing does not start a run.

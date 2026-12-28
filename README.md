@@ -158,14 +158,11 @@ Models, small ones above all, state things that are not true: a service the READ
 
 Small models understand an issue once they see it, but they remember tools such as `gh` only vaguely. One took a mistyped command for "there are no comments". So the prompt gives every agent a short list of commands from `.sotai/bin/hub.sh`, the same for every Git service, such as `issue 3`, `pr 11`, and `answer <file>`. Each one reads everything at once, says plainly when it could not, and checks what a program can check. Merging and approving are not among them. This costs a few lines of context, where an MCP server for the service costs thousands.
 
-### Judging progress
+### Noticing progress
 
-sotaispace takes a new commit or a change in the checklist as progress. That misses empty commits, and steps checked off without work. A small model such as `tev1:4b` can judge each session of a `step` model instead. Set `JUDGE_MODE` in `.sotai/config.env`:
+sotaispace takes a new commit or a change in the checklist as progress. A `step` model that shows none for three sessions (`STALL_STEPS`) hands the work over. That misses empty commits, and steps checked off without work.
 
-1. Start with `log`. It changes nothing, and writes each verdict next to what the commits and the checklist say: `.sotai/work/<project>/construction-<number>/judge.log`.
-2. When the verdicts match what really happened, switch to `act`. Work that goes nowhere is then handed over sooner.
-
-The judge never decides that work is finished. For that, sotaispace checks that the pull request or the closing comment exists. After a request for a change, it also checks that everything is pushed and that the agent answered; then the work is done, even when the agent forgets to say so.
+So the end is checked, not believed: sotaispace looks whether the pull request or the closing comment exists. After a request for a change, it also checks that everything is pushed and that the agent answered; then the work is done, even when the agent forgets to say so.
 
 ### Several machines
 
