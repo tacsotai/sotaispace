@@ -50,10 +50,10 @@ show_sessions() {
   done <<< "$(cut -f 3,6 "$SESSIONS" | sort -u)"
 }
 
-# propose <phase>: what the records on standard input, oldest first, speak for. One
+# propose <phase>: what the records of the model $m on standard input, oldest first, speak for. One
 # session may be chance, so it takes two.
 propose() {
-  awk -F '\t' -v limit="${SESSION_TIMEOUT:-7200}" '
+  awk -F '\t' -v limit="$(session_limit)" '
     function add(list) { return list (list ? ", " : "") $5 " #" $7 " session " $8 }
     $9 == "timeout" && $10 == "moved" { late++; lates = add(lates) }
     $9 == "timeout" && $10 == "still" { lost++; losts = add(losts) }
