@@ -1,0 +1,100 @@
+# Design
+
+How sotaispace does what [README.md](../README.md) and [WORKFLOW.md](../WORKFLOW.md) describe, and why. Those two say what the developer sees and does, and stay as they are. This page changes with the scripts and the rules.
+
+All settings are in `config.env`, and `config.example.env` explains each one. The numbers here are the defaults.
+
+## Runs
+
+- A run starts every ten minutes (`RUN_EVERY`), unless one is still going on, and lasts until no model finds anything to do.
+- Within a run, every model looks for new work when it finishes a task, and every five minutes while it has none.
+- Work that stopped with an error, such as a usage limit, is tried again after an hour at the earliest. To retry at once, run `.sotai/bin/run.sh`.
+- The report on production comes once a day.
+
+## Models at work
+
+- **`whole` or `step`:** `whole` handles an issue in one session. `step` makes a checklist and handles one item per session, for small models.
+- **Building in one session:** a request of up to about 1000 lines (`ONE_ISSUE_LINES`) becomes one issue, and a `whole` model builds it at once, from the code to the pull request. In our trials this was faster than parts and steps, also with a local model of 35B, and the [check](#the-check-and-the-strong-model) found what it missed. To let such a model plan in steps and build at once, give it two `model` lines with the same health URL, and name the `whole` one in `CONSTRUCTION_MODELS`.
+- **Working at the same time:** every model works all the time, each on another project. One project gets one task at a time, because its clone and its staging environment are shared. Models with the same health URL are on one server, and take turns.
+- **Handing over:** a model that stops making progress hands its branch and notes to another one. When the last one is stuck too, the issue comes back to you.
+- **Waiting:** when every model that could do the work is away, the issue keeps `approve` and waits.
+
+## Local models
+
+For local models, start from [templates/opencode.json](templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
+
+## Time and output limits
+
+**The first limit:** with `SESSION_TIMEOUT=auto`, sotaispace measures how fast a local model reads and writes before its first work, in a minute or two, and sets the time for a session from that: from two to six hours. It measures again when the server has another model loaded. Set a number to choose the time yourself.
+
+**Finding the right limits:** sotaispace records how long each session takes and how it ends. `.sotai/bin/run.sh --sessions` shows it for each model and phase, and proposes a setting when two or more sessions met the same limit. It changes nothing by itself. The records stay on the machine, in `.sotai/sessions.tsv`, and hold no text from your issues or code. They count only as long as the command of the model stays the same: when you change its model or context elsewhere, such as in the model server, delete the file. Replies that met the output limit are recognized for OpenCode only, and only when it reports them.
+
+## The check and the strong model
+
+A local model says that it is done, but it does not notice everything. So every pull request is checked against your request before you get it. With `STRONG_MODEL="claude"`, a strong model does this, and takes over what the others cannot do:
+
+1. **At once, at any hour**, it checks each pull request as soon as it is open, and comments: passed, or at most five serious findings, each with an example. It changes nothing itself. To use its limits only at certain times, set `REVIEW_HOURS`, such as `06:00-08:00`. The pull requests wait until then.
+2. **The model that built it corrects it**, and the check runs again. After three corrections (`CHECK_ROUNDS`) you get it with what is still open. You do nothing in between, and the issue keeps `approve` until then.
+3. **You review**, after the notification: merge, or comment and label the inception issue `approve` again.
+4. **sotaispace keeps count.** The work passes when you merge it. It fails when you ask for a change or close the pull request, when findings are left after the last correction, or when the model gets stuck.
+
+**Without a strong model**, a new session of the local model does the check, and the pull request says so. It finds less, because it often makes the same mistake twice. Look more closely then.
+
+The strong model takes over:
+
+- **an issue**, when work on it failed twice (`HAND_OVER_AFTER`)
+- **a phase of a project**, such as construction in `repo-a`, from every model of which less than 70% (`PASS_RATE`) of the last 10 results there passed. It takes at least 5 results to say so. Results older than 14 days no longer count, so the model then gets another chance.
+
+As long as another model may still do the work, that one gets it. `.sotai/bin/run.sh --results` prints the success rates. What the strong model did itself is not reviewed by it, only by you. It is never used because the others are busy or away.
+
+When the strong model is away, such as at its usage limit, the pull request waits for it, and the developer is told once a day. **Serious** is a wrong result, or a problem that a normal user would meet. Everything smaller is left out, so that it does not cost another round.
+
+## Facts
+
+Models, small ones above all, state things that are not true: a service the README never chose, an option that does not exist. sotaispace works against that in two ways.
+
+**MCP servers** give the agent current documentation. Local models get them from [templates/opencode.json](templates/opencode.json), written for OpenCode 2, and Claude Code from [mcp.json](mcp.json):
+
+| Server | What it looks up | In the template |
+|---|---|---|
+| [Context7](https://context7.com/) | Libraries and frameworks | on |
+| [Exa](https://exa.ai/) | The web | on |
+| [Cloudflare](https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/), [Microsoft Learn](https://learn.microsoft.com/training/support/mcp), [AWS](https://awslabs.github.io/mcp/servers/aws-knowledge-mcp-server) | Their own documentation | off |
+
+- They work without an account, within limits. Turn on only those your projects need, by removing `"disabled": true`: each one takes up context.
+- `opencode mcp list` shows whether they are connected.
+- Searches go to these companies. The agent is told to keep private code and names out of them, but nothing enforces that. Remove the servers if that is not acceptable.
+
+**A check** compares every construction issue with the facts before the inception phase can end. Each claim needs a source with its exact words, and `.sotai/bin/check.sh` opens the file or the page and looks for them. It also checks the dependencies and the issue numbers. An error goes back to the agent, and nothing is built before it is fixed. What the check cannot decide, such as a product your project does not name, is listed in a comment on the inception issue. The work goes on meanwhile: if you do not agree, remove `approve` and say so there. The check confirms that a source says the words, not that the conclusion is right. That stays with you.
+
+## Reading and writing on the Git service
+
+Small models understand an issue once they see it, but they remember tools such as `gh` only vaguely. One took a mistyped command for "there are no comments". So the prompt gives every agent a short list of commands from `.sotai/bin/hub.sh`, the same for every Git service, such as `issue 3`, `pr 11`, and `answer <file>`. Each one reads everything at once, says plainly when it could not, and checks what a program can check. Merging and approving are not among them. This costs a few lines of context, where an MCP server for the service costs thousands.
+
+## Noticing progress
+
+sotaispace takes a new commit or a change in the checklist as progress. A `step` model that shows none for three sessions (`STALL_STEPS`) hands the work over. A `whole` model that is stopped at the time limit goes on in a new session, at most five in all, and hands over in the same way. That misses empty commits, and steps checked off without work.
+
+So the end is checked, not believed: sotaispace looks whether the pull request or the closing comment exists. After a request for a change, it also checks that everything is pushed and that the agent answered; then the work is done, even when the agent forgets to say so.
+
+## Files
+
+```
+.sotai/
+├── AGENTS.md            # rules for the agent in every phase
+├── DESIGN.md            # this page
+├── inception.md         # rules for each phase
+├── construction.md
+├── operation.md
+├── final-check.md       # how a pull request is checked against the request
+├── steps.md             # how small models work, one step at a time
+├── skills/              # know-how the rules call for: review, tests, security, ...
+├── hooks/               # refuse what the rules forbid
+├── generated.txt        # what the tools of each language create, and nobody commits
+├── config.example.env   # settings; your copy is config.env
+├── mcp.json             # MCP servers for Claude Code
+├── bin/                 # run, schedule, check, add, install, uninstall
+├── services/            # GitHub, GitLab, and how to add another
+├── templates/           # AGENTS.md for your project, test-cases.yaml, opencode.json
+└── work/                # test cases, reports, and agent logs (not committed)
+```
