@@ -84,6 +84,7 @@ pr_state() { gh api "repos/$slug/pulls/$1" --jq 'if .merged_at then "merged" els
 comment_file() { gh api "repos/$slug/issues/$1/comments" -F "body=@$2" --silent; }
 comment_pr() { comment_file "$1" "$2"; }
 create_issue() { gh issue create -R "$slug" --label construction --title "$1" --body-file "$2"; }
+update_issue() { gh api -X PATCH "repos/$slug/issues/$1" -F "body=@$2" --silent; }
 create_pr() { gh pr create -R "$slug" --base "$default_branch" --head "$1" --title "$2" --body-file "$3"; }
 update_pr() { gh api -X PATCH "repos/$slug/pulls/$1" -f "title=$2" -F "body=@$3" --silent; }
 draft_pr() { gh pr ready "$1" -R "$slug" --undo >/dev/null; }

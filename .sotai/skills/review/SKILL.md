@@ -16,7 +16,7 @@ You did not make this work. Judge the result, not the effort, and look for what 
 ## Construction issues
 
 - Can somebody build each one without guessing? Can a test or a command check every "Done when"? "Fast" cannot be checked; "under 200 ms for 95% of requests" can.
-- Do they cover the whole request, with nothing left out, doubled, or contradicting?
+- Do they cover the whole request, with nothing left out, doubled, or contradicting? Hold every assumption against the words of the request: does it fill a gap, or change what was asked?
 - Are the corners settled, as the [corner checklist](../corner-checklist/SKILL.md) asks?
 - Does each thing a user can do have an issue that builds its logic, one that builds its screen or command, and one that connects them?
 - Are the dependencies real, complete, and without a circle?
@@ -27,8 +27,9 @@ You did not make this work. Judge the result, not the effort, and look for what 
 
 ## A change
 
-Read the whole diff against the default branch.
+Read the whole diff against the default branch, the construction issue, and the inception issue it names.
 
+- Does it do what the inception issue asks, in its own words? When a construction issue says something else, the inception issue and the comments of the developer are right. Then the code and the construction issue are wrong, not a document that follows the request.
 - Does it meet every "Done when", and nothing beyond the issue?
 - Does every function, option, and version it uses exist in the current documentation?
 - What input or state makes it fail? Check errors, empty and missing values, limits, two at the same time, and stopping halfway.
