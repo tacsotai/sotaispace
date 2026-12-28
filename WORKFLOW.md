@@ -27,8 +27,12 @@ loop hit: tech, marketing, legal, finance, operations, ...
   opt no AGENTS.md
     s->>A: create an issue "Add AGENTS.md"
   end
-  loop create "construction" issues
-    s->>A: create an issue labeled "construction"
+  alt the request fits in one session
+    s->>A: create one issue labeled "construction"
+  else
+    loop split it
+      s->>A: create an issue labeled "construction"
+    end
   end
   s->>A: comment the result on the issue
   s-->>d: notify
@@ -81,7 +85,7 @@ actor c as Container (stg)
 
 s->>A: find the "construction" issues of N
 s->>a: branch sotai/N
-loop each issue, in order of dependency
+loop each issue, in order of dependency (often there is only one)
   s->>a: gen dir, doc, code, ...
   loop until build and unit test pass
     s->>a: commit, build, unit test, bug fix

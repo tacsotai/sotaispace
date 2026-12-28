@@ -9,7 +9,7 @@ sotaispace is a workspace that moves your projects forward every day.
 
 ## Concept
 
-You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, splits the work into new issues, builds them one after the other, tests the whole on staging, checks the result against your request, corrects it, and hands you one pull request. You approve once, at the start, and review once, at the end. Then you merge, and decide what comes next. sotaispace also reports on production.
+You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, writes down what to build, builds it, tests it on staging, checks the result against your request, corrects it, and hands you one pull request. Larger work is split into several issues first. You approve once, at the start, and review once, at the end. Then you merge, and decide what comes next. sotaispace also reports on production.
 
 The work goes through three phases, [inception](WORKFLOW.md#inception), [construction](WORKFLOW.md#construction), and [operation](WORKFLOW.md#operation), inspired by [AI-DLC](https://awslabs.github.io/aidlc-workflows/).
 
@@ -39,7 +39,7 @@ a-->>A:
 
 d->>A: label "approve" to the issue
 loop all the time
-  note over d,A: Inception: split into construction issues
+  note over d,A: Inception: one construction issue, or several for larger work
   note over d,A: Construction: build all, one pull request
   note over d,A: Check: compare with the request, correct at most 3 times
   note over d,A: Operation: report on production
@@ -111,7 +111,8 @@ OPERATION_MODELS="local"
 STRONG_MODEL="claude"   # checks its work, and takes over what is beyond it
 ```
 
-- **`whole` or `step`:** a strong model handles an issue in one session (`whole`). A small one makes a checklist and handles one item per session (`step`).
+- **`whole` or `step`:** `whole` handles an issue in one session. `step` makes a checklist and handles one item per session, for small models.
+- **Building in one session:** a request of up to about 1000 lines (`ONE_ISSUE_LINES`) becomes one issue, and a `whole` model builds it at once, from the code to the pull request. In our trials this was faster than parts and steps, also with a local model of 35B, and the [check](#the-check-and-the-strong-model) found what it missed. To let such a model plan in steps and build at once, give it two `model` lines with the same health URL, and name the `whole` one in `CONSTRUCTION_MODELS`.
 - **Working at the same time:** every model works all the time, each on another project. One project gets one task at a time, because its clone and its staging environment are shared. Models with the same health URL are on one server, and take turns.
 - **Handing over:** a model that stops making progress hands its branch and notes to another one. When the last one is stuck too, the issue comes back to you.
 - **Waiting:** when every model that could do the work is away, the issue keeps `approve` and waits.
