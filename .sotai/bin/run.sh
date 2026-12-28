@@ -137,21 +137,23 @@ waiting_for() {
 # A session that was cut off can leave the clone on its sotai/ branch. Put its
 # leftovers aside and go back to the default branch.
 prepare() {
-  local current
+  local current aside="$LOCK/aside-$name"
   [ "$DRY" = 1 ] && return 0
+  # What tools create, and secrets, are no reason to stop, and stay where they are.
+  ignored_names "$dir" secrets > "$aside"
   current="$(git -C "$dir" symbolic-ref --short -q HEAD)"
   case "$current" in
     sotai/*)
-      if [ -n "$(git -C "$dir" status --porcelain)" ]; then
+      if [ -n "$(git_without "$dir" "$aside" status --porcelain)" ]; then
         log "$slug: stashing what was left on $current"
-        git -C "$dir" stash push -q -u -m "sotaispace: left on $current" || return 1
+        git_without "$dir" "$aside" stash push -q -u -m "sotaispace: left on $current" || return 1
       fi
       git -C "$dir" switch -q "$default_branch" || return 1
       ;;
     "$default_branch") ;;
     *) return 1 ;;
   esac
-  [ -z "$(git -C "$dir" status --porcelain)" ] || return 1
+  [ -z "$(git_without "$dir" "$aside" status --porcelain)" ] || return 1
   # Another model may be fetching at this moment.
   git -C "$dir" pull -q --ff-only || { sleep 5; git -C "$dir" pull -q --ff-only; }
 }
@@ -300,11 +302,15 @@ $(bash "$SOTAI/bin/hub.sh" help "$commands")"
   local branch="" project_git
   [ "$1" = construction ] && branch="sotai/$on"
   project_git="$(cd "$dir" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" || return 1
+  # git status and git add leave out what tools create.
+  ignored_names "$dir" > "$work/gitignore"
   # perl's alarm stands in for timeout(1), which macOS does not have
   # In the background, so that a signal to stop reaches it at once.
   (export SOTAI SOTAI_DIR="$dir" SOTAI_PROJECT_GIT="$project_git" SOTAI_SLUG="$slug" SOTAI_SERVICE="$service" \
       SOTAI_BRANCH="$branch" SOTAI_ISSUE="$id" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
-      GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$SOTAI/hooks/git"
+      GENERATED_FILES="${GENERATED_FILES:-}" \
+      GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$SOTAI/hooks/git" \
+      GIT_CONFIG_KEY_1=core.excludesFile GIT_CONFIG_VALUE_1="$work/gitignore"
     cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
     "$limit" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1 &
   session=$!
