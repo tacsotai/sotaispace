@@ -28,7 +28,9 @@ If a review or comment asks for something that will hold next time too, such as 
 
 ### Check the issue first
 
-The issue may be wrong, and code built on a wrong issue is wasted. Before the first change, compare it with the project's README, documents, and `AGENTS.md`, and open its sources. If it contradicts them, or rests on something that does not exist, build nothing: say in a comment what contradicts what, with the exact words, and end with the status `blocked`. What the issue marks as an assumption was approved with it. Read the comments on the inception issue too: a review may have found something wrong in this issue.
+The issue may be wrong, and code built on a wrong issue is wasted. Before the first change, compare it with the project's README, documents, and `AGENTS.md`, and open its sources. If it contradicts them, or rests on something that does not exist, build nothing: say in a comment what contradicts what, with the exact words, and end with the status `blocked`. Read the comments on the inception issue too: a review may have found something wrong in this issue.
+
+**The request wins.** The developer approved the inception issue, not what a model wrote into the construction issues. An assumption there fills a gap. Where it says something else than the inception issue, or than a comment of the developer, build what those say, correct the construction issue with the command `correct-issue`, and say in a comment what was wrong. Only when the request contradicts itself, end with `blocked`.
 
 ## 2. Build
 
@@ -37,7 +39,7 @@ The issue may be wrong, and code built on a wrong issue is wasted. Before the fi
    Before you use a library, a command, or a service, look up its current documentation for the version the project uses, as the [rules about facts](AGENTS.md#facts) say. Never write an option, a function, or a version number from memory.
 3. Split the work into commits that the developer can review one by one: one purpose for each commit, in an order that builds up, and nothing broken in between. Say why in the message. End the first line of every commit message with the issue number, such as `Add the signup form #12`.
 4. Build, and run the unit tests and the other checks, such as lint and types, as the project's `AGENTS.md` describes. On failure, fix the bug, commit, and repeat this step.
-5. When everything passes, [review](skills/review/SKILL.md) the change. If you fix something, go back to step 4.
+5. When everything passes, [review](skills/review/SKILL.md) the change against the issue and the inception issue it names. If you fix something, go back to step 4.
 6. Push the branch.
 
 ### When a part is built
@@ -72,7 +74,7 @@ The command `open-pr` adds the lines that close the issues when it is merged.
 
 If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer on the pull request: for each request, what you changed, or why you did not. Use the command `answer`.
 
-Before you open the pull request for the whole, [review](skills/review/SKILL.md) the complete change against the inception issue. Each part was reviewed only by itself.
+Before you open the pull request for the whole, [review](skills/review/SKILL.md) the complete change against the inception issue. Each part was reviewed only by itself. Fix every critical and major finding now, with a commit that names the inception issue. Leave one open only when the developer has to decide something, and name the decision first in the description.
 
 Do not merge it, and do not close any issue. Return to the default branch, and leave the working tree clean. Then use the command `finish`: it says what is missing, or ends the phase by writing `status` and `report.md` for you.
 
