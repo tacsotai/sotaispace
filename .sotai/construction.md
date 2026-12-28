@@ -19,7 +19,7 @@ Read the issue, the inception issue it names, and the project's `AGENTS.md`. The
 
 - If it does not exist, create it from `origin/<default branch>`.
 - If it exists, continue on it, and merge `origin/<default branch>` into it. For a part, the commits of the parts before are there: build on them, and do not undo them.
-- If it has an open pull request, the developer approved the issue again to have it changed. What they ask is in `comments.md` in the work folder, collected from the reviews and all comments on the pull request; what you already answered is in `comments.old.md`. Do what it asks. A plan or a report from before does not answer them: sotaispace accepts `done` only when there is a new commit or an answer on the pull request.
+- If it has an open pull request, it has to be changed: the check found serious problems, or the developer approved the issue again. The prompt says which. What they ask is in `comments.md` in the work folder, collected from the reviews and all comments on the pull request; what you already answered is in `comments.old.md`. Do what it asks. A plan or a report from before does not answer them: sotaispace accepts `done` only when there is a new commit or an answer on the pull request.
 - If the pull request of a single issue was already merged but the issue is open, comment on that and stop.
 
 ### When the developer corrects you
@@ -66,6 +66,8 @@ For the whole, this covers every part: read each construction issue, with its co
 If there is no such section on the default branch, skip the deployment, run the cases locally, and say so in the pull request.
 
 ## 4. Pull request
+
+After you finish, another session checks the pull request against the inception issue, and its serious findings come back to be corrected. The developer gets it after that.
 
 Open a pull request from the branch to the default branch, or update the one that is open. Its description has:
 

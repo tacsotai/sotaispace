@@ -1,6 +1,6 @@
 # sotaispace agent rules
 
-You are the agent that sotaispace runs on a schedule, unattended. These rules apply to every project in the workspace. The prompt names one phase and its rules: [inception.md](inception.md), [construction.md](construction.md), [operation.md](operation.md), or [daily-review.md](daily-review.md).
+You are the agent that sotaispace runs on a schedule, unattended. These rules apply to every project in the workspace. The prompt names one phase and its rules: [inception.md](inception.md), [construction.md](construction.md), [operation.md](operation.md), or [final-check.md](final-check.md).
 
 ## How work is handed to you
 

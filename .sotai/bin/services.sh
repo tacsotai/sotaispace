@@ -57,14 +57,11 @@ answered() {
 }
 
 # is_built <number>: has the agent built this construction issue on the branch of its
-# inception issue? Not when a review found problems after that. The IDs of comments grow.
-# Fails with 2 when the Git service does not answer.
+# inception issue? Fails with 2 when the Git service does not answer.
 is_built() {
-  local built redo
+  local built
   built="$(comments_with "$1" '<!-- sotai:built -->')" || return 2
-  [ -n "$built" ] || return 1
-  redo="$(comments_with "$1" '<!-- sotai:redo -->')" || return 2
-  [ "$(printf '%s\n' "$built" | sort -n | tail -n 1)" -gt "$(printf '%s\n' "${redo:-0}" | sort -n | tail -n 1)" ]
+  [ -n "$built" ]
 }
 
 # left_behind <project folder> <number>: say what is not committed or not pushed yet

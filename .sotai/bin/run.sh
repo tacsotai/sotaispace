@@ -42,12 +42,11 @@ check_models || exit 1
 [ -n "${TIMEZONE:-}" ] && export TZ="$TIMEZONE"
 [ "$SHOW" = 0 ] || { "show_$SHOW"; exit; }
 STRONG_MODEL="${STRONG_MODEL:-}"
-REVIEW_HOURS="${REVIEW_HOURS:-06:00-08:00}"
+REVIEW_HOURS="${REVIEW_HOURS:-}"
 
 MARKER='<!-- sotai:inception -->'
 ANSWER='<!-- sotai:answer -->'
 REVIEW='<!-- sotai:review -->'
-REDO='<!-- sotai:redo -->'   # is_built in services.sh looks for it
 lane=""; session=""
 
 log() { echo "[$(date '+%F %T')] ${lane:+$lane: }$*"; }
@@ -79,7 +78,7 @@ while ! mkdir "$LOCK" 2>/dev/null; do
 done
 echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
-mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle" "$LOCK/reviews" "$LOCK/doing"
+mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle" "$LOCK/doing"
 echo 0 > "$LOCK/news"
 # Keep a Mac from idle sleep during the run. Closing the lid still puts it to sleep.
 # In a subshell of its own, or the last wait would wait for it too.
@@ -179,7 +178,7 @@ collect_comments() {
 
 # The file delivered says who handed in the work in this folder: the time, the model,
 # and the URL. For a construction issue on the branch of its inception issue, the fourth
-# line is "part <inception issue>". For the pull request of an inception issue, the
+# line is "part <inception issue>", and nobody checks it by itself. For the pull request of an inception issue, the
 # lines from the fourth on are the results it stands for: "<issue> <model> <time>".
 
 # results_in <delivered file> <issue>: those results, also when there is only one
@@ -219,7 +218,7 @@ judged() {
 # that was cut off continues with its own plan. The file change keeps, line by line,
 # the time of the approval, the pull request, its last commit, and the answers on it.
 start_change() {
-  local approved url head answers
+  local approved url
   approved="$(change_request "$1")" || return 1
   if [ -z "$approved" ] || [ "$(head -n 1 "$work/change" 2>/dev/null)" = "$approved" ]; then
     # Continuing, but the developer may have added a comment.
@@ -228,19 +227,26 @@ start_change() {
     collect_comments "${url##*/}"; return
   fi
   url="$(ready_pr "$1" | head -n 1)" && [ -n "$url" ] || return 1
-  head="$(git -C "$dir" rev-parse -q --verify "refs/remotes/origin/sotai/$1")" || return 1
-  answers="$(pr_comments_with "${url##*/}" "$ANSWER")" || return 1
-  collect_comments "${url##*/}" || return 1
+  new_change "$1" "$url" "$approved" || return 1
   log "$slug: the developer asked for a change of $url"
   judged fail "$work"
+  rm -f "$work/rounds" "$work/correcting"
+}
+
+# new_change <number> <pull request> <first line>: start a new plan for a change
+new_change() {
+  local head answers
+  head="$(git -C "$dir" rev-parse -q --verify "refs/remotes/origin/sotai/$1")" || return 1
+  answers="$(pr_comments_with "${2##*/}" "$ANSWER")" || return 1
+  collect_comments "${2##*/}" || return 1
   if [ -e "$work/plan.md" ]; then mv "$work/plan.md" "$work/plan.old.md" || return 1; fi
   rm -f "$work/stuck" "$work/review.md"
-  printf '%s\n' "$approved" "$url" "$head" ${answers:+"$answers"} > "$work/change"
+  printf '%s\n' "$3" "$2" "$head" ${answers:+"$answers"} > "$work/change"
 }
 
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
-  local prompt asked open="" ended_with commands="$1" part=0 limit
+  local prompt asked why open="" ended_with commands="$1" part=0 limit
   limit="$(session_limit)"
   [ "$1" = construction ] && [ "$on" != "$id" ] && { part=1; commands=part; }
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
@@ -261,8 +267,6 @@ The issues you created did not pass the check. Fix every error in $work/check.tx
   if [ "$part" = 1 ]; then
     prompt="$prompt
 This issue is one part of inception issue #$on. All its parts are built on the branch sotai/$on. Do section 1 and 2 of the construction rules for this issue only, then use the command built. Do not deploy, and open no pull request: that comes after the last part."
-    [ -s "$work/findings.md" ] && prompt="$prompt
-It was built before, but the review found problems. Read $work/findings.md before anything else, and fix what it says with new commits. The plan must cover each point. plan.old.md is from before the review."
   elif [ "$1" = construction ] && [ "$stack" = 1 ] && [ ! -s "$work/change" ] && [ -z "$open" ]; then
     prompt="$prompt
 This is an inception issue. All its construction issues are built on the branch sotai/$on: $(echo $parts | sed 's/[0-9][0-9]*/#&/g'). Do not build them again. Read what was reported on each of them, then do sections 3 and 4 of the construction rules for all of them together: test the whole, and open one pull request."
@@ -270,6 +274,10 @@ This is an inception issue. All its construction issues are built on the branch 
   if [ "$1" = construction ] && [ -s "$work/change" ]; then
     # A long text would push the rules out of a small model's context.
     asked="It is in $work/comments.md. Read that file before anything else."
+    why="The developer approved this issue again to have its pull request changed: $(sed -n 2p "$work/change")
+This is everything the developer wrote there since your last answer, so do not search for comments."
+    [ ! -e "$work/correcting" ] || why="The pull request was checked against the request, and serious problems were found: $(sed -n 2p "$work/change")
+These are the findings, and everything the developer wrote there since your last answer, so do not search for comments."
     [ "$(wc -c < "$work/comments.md")" -le 8000 ] && asked="It is also in $work/comments.md:
 
 <<<COMMENTS
@@ -277,8 +285,7 @@ $(cat "$work/comments.md")
 COMMENTS>>>
 "
     prompt="$prompt
-The developer approved this issue again to have its pull request changed: $(sed -n 2p "$work/change")
-This is everything the developer wrote there since your last answer, so do not search for comments. $asked
+$why $asked
 Do what it asks. The plan must cover each point. Work from before that, in plan.old.md and agent.log, does not answer them.
 When everything is pushed, answer on the pull request with the command answer. That ends the work."
   fi
@@ -297,6 +304,9 @@ ${others:-none}
 
 Use these commands for issues and pull requests. They know the project and need no other options:
 $(bash "$SOTAI/bin/hub.sh" help "$commands")"
+  [ "$1" != final-check ] || prompt="$prompt
+
+Begin with $work/review.md. It has one open line for each thing to check. Take the first open line, check only that, and write the answer into the file with your tools before you look at the next one: \"- [x]\", then the finding or what you tried, in a few words for each finding. A line with [x] is done: do not check it again. When no line is open, write $work/report.md and $work/status, and stop."
   # The hooks in hooks/ read these. The git settings hold for this session only.
   local branch="" project_git
   [ "$1" = construction ] && branch="sotai/$on"
@@ -368,7 +378,7 @@ answered_and_pushed() {
   [ -z "$(left_behind "$dir" "$1")" ] || return 1
   answered "$work" "$1" || return
   [ -n "$(ready_pr "$1")" ] || return 1
-  [ -s "$work/report.md" ] || echo "The agent answered your comments on the pull request." > "$work/report.md"
+  [ -s "$work/report.md" ] || echo "The agent answered the comments on the pull request." > "$work/report.md"
   log "$slug: #$1 is answered and pushed, so it is done"
 }
 
@@ -497,12 +507,13 @@ run_task() {
   else result=exhausted; rm -f "$work/stuck"; fi
 }
 
-# deliver <number> <URL>: keep who handed this in, for the review and the success
-# rate. The strong model is not rated. Sets later, what to add to the notification.
+# deliver <number> <URL>: keep who handed this in, for the check and the success rate.
+# The strong model is not rated, and does not check its own work. The file checking
+# says that the check comes next: until then, no model works on the issue.
 deliver() {
   local f at rows="" now
-  later=""; now="$(date +%s)"
-  rm -f "$work/delivered" "$work/reviewed" "$work/failed" "$work/findings.md"
+  now="$(date +%s)"
+  rm -f "$work/delivered" "$work/reviewed" "$work/failed" "$work/no-verdict"
   if [ "$on" != "$1" ]; then
     [ "$m" = "$STRONG_MODEL" ] || printf '%s\n' "$now" "$m" "$2" "part $on" > "$work/delivered"
     return
@@ -515,16 +526,19 @@ deliver() {
 "
     rm -f "$f" "$at/reviewed"
   done
-  if [ -s "$work/change" ]; then
+  if [ -e "$work/correcting" ]; then
+    # The same work as before, so it counts for those who handed it in then.
+    rows="$(cat "$work/kept" 2>/dev/null)
+"; rm -f "$work/correcting"
+  elif [ -s "$work/change" ]; then
     rows="$rows$(cat "$work/kept" 2>/dev/null)"; rows="${rows:+$rows
 }"
     [ "$m" = "$STRONG_MODEL" ] || rows="$rows$1 $m $now
 "
-    [ "$m" != "$STRONG_MODEL" ] || touch "$work/reviewed"   # not by itself
   fi
   [ -n "$rows" ] || [ "$m" != "$STRONG_MODEL" ] || return 0
+  if [ "$m" = "$STRONG_MODEL" ]; then touch "$work/reviewed"; else touch "$work/checking"; fi
   { printf '%s\n' "$now" "$m" "$2"; printf '%s' "$rows"; } > "$work/delivered"
-  [ -z "$STRONG_MODEL" ] || later=" $STRONG_MODEL reviews it at $REVIEW_HOURS."
 }
 
 summary() { head -n 1 "$work/report.md" 2>/dev/null | sed 's/^#* *//' | cut -c 1-300; }
@@ -571,20 +585,18 @@ unfinished() {
 }
 
 run_inception() {
-  local later
   run_task inception "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ]; then
     report_unconfirmed "$1"
-    deliver "$1" "$(issue_url "$1")"
-    notify "$slug #$1: the construction issues exist, and the work on them starts.$later $(summary) $(issue_url "$1")"
+    notify "$slug #$1: the construction issues exist, and the work on them starts. $(summary) $(issue_url "$1")"
   else
     unfinished "$1"
   fi
 }
 
 run_construction() {
-  local open url later
+  local open url
   run_task construction "$1" "issue #$1"
   [ "$DRY" = 1 ] && return
   if [ "$result" = done ] && [ "$on" != "$1" ]; then
@@ -592,10 +604,16 @@ run_construction() {
     log "$slug: #$1 is built on sotai/$on"; return
   fi
   if [ "$result" = done ]; then
-    unapprove "$1"
     url="$(ready_pr "$1" | head -n 1)"
     deliver "$1" "$url"
-    notify "$slug #$1: the pull request is ready to review.$later $(summary) $url"
+    if [ -e "$work/checking" ]; then
+      log "$slug: the pull request of #$1 is open, and the check comes next: $url"
+      [ -z "$REVIEW_HOURS" ] || within_hours "$REVIEW_HOURS" \
+        || notify "$slug #$1: the pull request is open. The check waits until $REVIEW_HOURS, and may still change it. $url"
+    else
+      unapprove "$1"; rm -f "$work/rounds"
+      notify "$slug #$1: the pull request is ready to review. $(summary) $url"
+    fi
   else
     if [ "$result" = exhausted ] && [ ! -s "$work/report.md" ]; then
       open="$(ready_pr "$1" | head -n 1)"
@@ -630,14 +648,19 @@ settle() {
     [ -s "$f" ] && ! grep -q '^part ' "$f" || continue
     case "$(pr_state "$(sed -n '3s,.*/,,p' "$f")" 2>/dev/null)" in
       merged) judged pass "${f%/delivered}" ;;
-      closed) judged fail "${f%/delivered}" ;;
+      closed) judged fail "${f%/delivered}"
+        # Closed before the check was over: the issue must not be built again.
+        [ ! -e "${f%/delivered}/checking" ] || unapprove "$(basename "${f%/delivered}" | sed 's/.*-//')" ;;
+      *) continue ;;
     esac
+    rm -f "${f%/delivered}/checking" "${f%/delivered}/rounds"
   done
 }
 
 # add_construction <number> <branch number> [built ...]: a task, unless it has to wait
 add_construction() {
   local n="$1" on="$2" waits; shift 2
+  [ ! -e "$SOTAI/work/$name/construction-$n/checking" ] || return 0   # the check comes first
   rested "construction-$n" && takes "$m" construction "$n" || return 0
   if ! waits="$(waiting_for "$n" "$@")"; then log "$slug: could not read what #$n depends on"
   elif [ -n "$waits" ]; then log "$slug: #$n waits for $waits"
@@ -663,8 +686,6 @@ find_parts() {
     done
     for i in $left; do add_construction "$i" "$n" $built; done
     [ -z "$left" ] && [ -n "$built" ] || return 0
-    # A review that goes on may still send one of them back.
-    [ -z "$(ls "$LOCK/reviews" | grep -xF "$name-$n")" ] || { log "$slug: #$n waits for a review"; return; }
   fi
   add_construction "$n" "$n"
 }
@@ -761,75 +782,141 @@ run_project() {
   news
 }
 
-# review_project: let the strong model review what the others handed in, while they
-# work on. It gets its own checkout, and what it says goes to the pull request or the
-# issue. It changes nothing there: the developer decides.
-review_project() {
-  local f of part
+# check_time: may the check run now? Only the strong model has hours.
+check_time() { [ -z "$STRONG_MODEL" ] || [ -z "$REVIEW_HOURS" ] || within_hours "$REVIEW_HOURS"; }
+
+# check_project: check the pull requests that were handed in against the request, while
+# other models work on. The strong model does it. Without one, the model that handed it
+# in does, in a new session. The checker changes nothing itself.
+check_project() {
+  local f of id approved
   [ "$DRY" = 1 ] || settle
-  for f in "$SOTAI/work/$name"/inception-*/delivered "$SOTAI/work/$name"/construction-*/delivered; do
-    of="${f%/delivered}"
-    [ -s "$f" ] && [ ! -e "$of/reviewed" ] && rested "daily-review-${of##*/}" || continue
-    within_hours "$REVIEW_HOURS" || return 0
-    part="$(sed -n 's/^part //p' "$f")"
-    if [ -z "$part" ]; then run_review "$of"; continue; fi
-    # Not while the pull request is being made: that one gets a review of its own.
-    [ "$DRY" = 1 ] || touch "$LOCK/reviews/$name-$part"
-    grep -qx "construction $part $part" "$LOCK/projects/$name/task" 2>/dev/null || run_review "$of" "$part"
-    rm -f "$LOCK/reviews/$name-$part"
+  for f in "$SOTAI/work/$name"/construction-*/delivered; do
+    of="${f%/delivered}"; id="${of##*-}"
+    [ -s "$f" ] && ! grep -q '^part ' "$f" || continue
+    if [ -z "$STRONG_MODEL" ]; then
+      # One that was handed in before STRONG_MODEL was emptied waits for nobody.
+      [ -e "$of/checking" ] || continue
+      case " $(workers construction) " in *" $(sed -n 2p "$f") "*) [ "$(sed -n 2p "$f")" = "$m" ] || continue ;; esac
+    fi
+    if [ -e "$of/checking" ]; then
+      # Without the approval, the developer stopped the work.
+      approved="$(approved inception; approved construction)"
+      printf '%s\n' "$approved" | grep -qx "$id" || continue
+    fi
+    if [ ! -e "$of/reviewed" ]; then
+      rested "final-check-construction-$id" && check_time || continue
+      run_check "$of"
+    fi
+    if [ "$DRY" = 0 ] && [ -e "$of/checking" ] && [ -e "$of/reviewed" ]; then after_check "$of"; fi
   done
 }
 
-# run_review <work folder of the work> [inception issue it is a part of]
-run_review() {
-  local clone="$dir" of="$1" part="${2:-}" at="${1##*/}" kind when who url ref what verdict word
-  local dir work id on stack=0 parts="" rows bad issue by at_time one to start size rc end commit
-  kind="${at%-*}"; id="${at##*-}"; on="$id"
-  { read -r when; read -r who; read -r url; } < "$of/delivered"
-  log "$slug: review $at by $who"
-  [ "$DRY" = 1 ] && return
-  work="$SOTAI/work/$name/daily-review-$at"; dir="$work/tree"
-  ref="origin/$default_branch"; what="the construction issues that came out of inception issue #$id"
-  [ "$kind" = construction ] && { ref="origin/sotai/$id"; what="pull request ${url##*/}, made for issue #$id"; }
-  rows="$(results_in "$of/delivered" "$id")"
-  if [ -n "$part" ]; then
-    ref="origin/sotai/$part"
-    what="construction issue #$id. It is built on the branch sotai/$part, together with others of inception issue #$part, and has no pull request yet. Review only the commits that name #$id in their first line"
-  elif [ "$rows" != "$id $who $when" ]; then
-    what="$what. It contains these construction issues: $(printf '%s\n' "$rows" | awk '{ printf "%s#%s", s, $1; s = ", " }')"
+# rounds <work folder>: how often findings of the check went back to be corrected
+rounds() { cat "$1/rounds" 2>/dev/null || echo 0; }
+
+# after_check <work folder of the work>: correct it, or give it to the developer
+after_check() {
+  local work="$1" id="${1##*-}" url verdict round words
+  url="$(sed -n 3p "$work/delivered")"
+  # Merged or closed in the meantime: settle deals with that.
+  [ "$(pr_state "${url##*/}" 2>/dev/null)" = open ] || return
+  verdict="$(cat "$work/reviewed")"; round="$(rounds "$work")"
+  if [ "$verdict" = fail ] && [ "$round" -lt "${CHECK_ROUNDS:-3}" ]; then
+    results_in "$work/delivered" "$id" > "$work/kept"
+    # A later approval of the developer differs from this first line, and counts as new.
+    words="$(change_request "$id")" && new_change "$id" "$url" "${words:-check}" \
+      || { log "$slug: could not start the correction of #$id"; return; }
+    touch "$work/correcting"; echo $((round + 1)) > "$work/rounds"
+    rm -f "$work/delivered" "$work/reviewed" "$work/checking" "$work/status"
+    log "$slug: #$id goes back to be corrected, round $((round + 1)) of ${CHECK_ROUNDS:-3}"
+    news; return
   fi
+  case "$verdict" in
+    pass) words="The check passed." ;;
+    fail) words="The check has findings that are still open. Look at them first." ;;
+    *) words="The check gave no result. Look at it with care." ;;
+  esac
+  [ -n "$STRONG_MODEL" ] || words="$words No strong model checked it, only $(sed -n 2p "$work/delivered") itself."
+  unapprove "$id"; rm -f "$work/checking" "$work/rounds"
+  notify "$slug #$id: the pull request is ready to review. $words $(work="$SOTAI/work/$name/final-check-construction-$id" summary) $url"
+}
+
+# check_list [commit]: what to check, or after a correction, what changed since the commit.
+# Left to itself, a small model checks everything first and writes nothing down, and its
+# work is lost at the time limit. Few lines: with one for each rule of the request, a trial
+# took more than an hour, with these four half an hour.
+check_list() {
+  if [ -n "${1:-}" ]; then
+    echo "- [ ] Is each earlier finding solved? Try each one again, as the comment on the pull request says"
+    echo "- [ ] Did the correction break something? Read git diff $1...HEAD, and use what it touches"
+  else
+    echo "- [ ] Which rules do the request and its comments set? Try them all with one or two scripts. Which ones does the result break?"
+    echo "- [ ] Use it as a normal user would, with real data, and with empty, missing, and wrong input. What is wrong, or not as the request says?"
+    echo "- [ ] Read the whole diff with its documents: does something fail, lose data, open a security hole, or say what is not true? Is something missing?"
+  fi
+  echo "- [ ] Run the build and the tests as AGENTS.md describes"
+}
+
+# run_check <work folder of the work>
+run_check() {
+  local clone="$dir" of="$1" at="${1##*/}" when who url ref what verdict word last=1 since
+  local dir work id on mode=whole stack=0 parts="" rows bad issue by at_time one start size rc end commit noted
+  id="${at##*-}"; on="$id"
+  { read -r when; read -r who; read -r url; } < "$of/delivered"
+  log "$slug: check the pull request of #$id by $who"
+  [ "$DRY" = 1 ] && return
+  work="$SOTAI/work/$name/final-check-$at"; dir="$work/tree"; ref="origin/sotai/$id"
+  what="pull request ${url##*/}, made for issue #$id"
+  rows="$(results_in "$of/delivered" "$id")"
+  [ "$rows" = "$id $who $when" ] \
+    || what="$what. It contains these construction issues: $(printf '%s\n' "$rows" | awk '{ printf "%s#%s", s, $1; s = ", " }')"
   mkdir -p "$work"; rm -f "$work/status" "$work/failed" "$work/report.md" "$work/failed-$m"
   git -C "$clone" fetch -q
   git -C "$clone" worktree remove --force "$dir" 2>/dev/null; rm -rf "$dir"; git -C "$clone" worktree prune
   if ! git -C "$clone" worktree add -q --detach "$dir" "$ref"; then
     log "$slug: could not check out $ref"; touch "$work/failed-$m"; return
   fi
-  # The notes of a review that was cut off are good for the same commit only.
+  # The notes of a check that was cut off are good for the same commit only.
   commit="$(git -C "$dir" rev-parse HEAD) $when"
-  [ "$(cat "$work/commit" 2>/dev/null)" = "$commit" ] || rm -f "$work/review.md"
-  echo "$commit" > "$work/commit"
+  if [ "$(cat "$work/commit" 2>/dev/null)" != "$commit" ]; then
+    rm -f "$work/review.md" "$work/since"
+    [ "$(rounds "$of")" = 0 ] || cut -d ' ' -f 1 "$work/commit" > "$work/since" 2>/dev/null
+    echo "$commit" > "$work/commit"
+  fi
+  since="$(cat "$work/since" 2>/dev/null)"
+  [ -s "$work/review.md" ] || check_list "$since" > "$work/review.md"
+  [ -z "$since" ] || what="$what. It was corrected after an earlier check, whose findings are in the comments on it. Check the correction: git diff $since...HEAD"
   echo "=== $(date '+%F %T') $m" >> "$work/agent.log"
   size="$(($(wc -c < "$work/agent.log")))"; start="$(date +%s)"
-  run_session daily-review "review $what"; rc=$?
+  noted="$(cat "$work/review.md" 2>/dev/null)"
+  run_session final-check "check $what"; rc=$?
   git -C "$clone" worktree remove --force "$dir"
   verdict="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
   case "$verdict" in pass) word=passed ;; fail) word="found problems" ;; *) verdict="" ;; esac
+  [ -s "$work/report.md" ] || verdict=""
   end="${verdict:-error}"; [ "$rc" != 142 ] || end="${verdict:-timeout}"
-  keep_session "$start" daily-review "$id" 1 "$end" "$([ -n "$verdict" ] && echo moved || echo still)" "$work/agent.log" "$size"
-  if [ -z "$verdict" ] || [ ! -s "$work/report.md" ]; then
-    log "$slug: the review of $at gave no verdict; see $work/agent.log"; touch "$work/failed-$m"; return
+  keep_session "$start" final-check "$id" 1 "$end" "$([ -n "$verdict" ] && echo moved || echo still)" "$work/agent.log" "$size"
+  if [ -z "$verdict" ]; then
+    # Cut off, but it noted more than the one before: the next one goes on from there.
+    if [ "$rc" = 142 ] && [ "$(cat "$work/review.md" 2>/dev/null)" != "$noted" ]; then
+      log "$slug: the check of #$id goes on in another session"
+    else no_verdict; fi
+    return
   fi
   # The developer may have decided, or asked for a change, in the meantime.
   [ "$(head -n 1 "$of/delivered" 2>/dev/null)" = "$when" ] || return
-  to=issue
-  if [ -n "$part" ] && [ "$verdict" = fail ]; then to=redo
-  elif [ "$kind" = construction ] && [ -z "$part" ]; then to=pr; fi
-  { printf '**Review by %s: %s**\n\n' "$m" "$word"; cat "$work/report.md"; printf '\n\n%s\n' "$REVIEW"
-    [ "$to" != redo ] || echo "$REDO"; } > "$work/comment.md"
-  if [ "$to" = pr ]; then comment_pr "${url##*/}" "$work/comment.md"; else comment_file "$id" "$work/comment.md"; fi \
+  { printf '**Check by %s: %s**\n\n' "$m" "$word"
+    [ -n "$STRONG_MODEL" ] || printf 'The model that built it checked it, in a new session. It may miss its own mistakes.\n\n'
+    cat "$work/report.md"; printf '\n\n%s\n' "$REVIEW"; } > "$work/comment.md"
+  comment_pr "${url##*/}" "$work/comment.md" \
     || { log "could not comment on $url"; touch "$work/failed-$m"; return; }
   echo "$verdict" > "$of/reviewed"
-  # Which of the issues in a pull request failed? When the review does not say, the
+  # What goes back to be corrected is not a result yet.
+  if [ -e "$of/checking" ] && [ "$verdict" = fail ] && [ "$(rounds "$of")" -lt "${CHECK_ROUNDS:-3}" ]; then last=0; fi
+  [ -e "$of/checking" ] || notify "$slug #$id: the check $word. $(summary) $url"
+  [ "$last" = 1 ] || return 0
+  # Which of the issues in a pull request failed? When the check does not say, the
   # problem lies between them, and only the developer's verdict counts.
   bad=""
   if [ "$verdict" = fail ]; then
@@ -841,18 +928,23 @@ run_review() {
     [ -n "$issue" ] || continue
     one="$verdict"
     [ -z "$bad" ] || printf '%s\n' "$bad" | grep -qx "$issue" || one=pass
-    record "$at_time" "$by" "$kind" "$issue" "$one" review "$([ "$to" != pr ] || echo "$id")"
+    record "$at_time" "$by" construction "$issue" "$one" review "$id"
   done <<< "$rows"
-  if [ "$to" = redo ]; then
-    # Its model fixes it before the pull request, or the strong one after too many failures.
-    cp "$work/report.md" "$of/findings.md"
-    [ ! -e "$of/plan.md" ] || mv "$of/plan.md" "$of/plan.old.md"
-    rm -f "$of/delivered" "$of/reviewed" "$of/stuck" "$of/review.md"
-    news
+}
+
+# no_verdict: the check ended without a result, such as at a usage limit. It is tried
+# again after a while. The strong model may be away for days, and the work waits for it.
+# A local one that fails three times would fail again, so the developer gets the work.
+no_verdict() {
+  local tries
+  touch "$work/failed-$m"
+  log "$slug: the check of #$id gave no result; see $work/agent.log"
+  [ -e "$of/checking" ] || return 0
+  if [ -n "$STRONG_MODEL" ]; then
+    notify_daily "$slug #$id: the pull request waits for its check by $m, which gave no result. It will be retried. $url"; return
   fi
-  # Nobody merges an inception, so the review is the last word on it.
-  [ "$kind" = construction ] || rm -f "$of/delivered"
-  notify "$slug #$id: the review $word. $(summary) $url"
+  tries=$(($(cat "$of/no-verdict" 2>/dev/null || echo 0) + 1)); echo "$tries" > "$of/no-verdict"
+  [ "$tries" -lt 3 ] || echo none > "$of/reviewed"
 }
 
 # sotaispace's own repository is not a project, even when another clone of it is here.
@@ -927,7 +1019,7 @@ run_lane() {
       fi
       # Nothing else uses its server now: the models there are all in this lane.
       [ "$DRY" = 1 ] || [ "${SESSION_TIMEOUT:-auto}" != auto ] || measure
-      if [ "$m" = "$STRONG_MODEL" ] && within_hours "$REVIEW_HOURS"; then each_project review_project "$@"; fi
+      if [ "$m" = "${STRONG_MODEL:-$m}" ] && check_time; then each_project check_project "$@"; fi
       each_project run_project "$@" && did=1
     done
     [ "$DRY" = 0 ] || return 0
