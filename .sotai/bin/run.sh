@@ -417,6 +417,9 @@ takers() {
 }
 takes() { case " $(takers "$2" "$3") " in *" $1 "*) return 0 ;; esac; return 1; }
 
+# So many sessions a "whole" model gets for one issue when each is stopped at its limit
+WHOLE_SESSIONS=5
+
 # run_task <phase> <id> <task>: let the model $m try it, on the branch sotai/$on. Sets result:
 #   done       the result exists
 #   blocked    the model asked the developer for something, in a comment
@@ -425,7 +428,7 @@ takes() { case " $(takers "$2" "$3") " in *" $1 "*) return 0 ;; esac; return 1; 
 #   retry      the model was away or failed; see reason
 run_task() {
   local phase="$1" id="$2" task="$3" steps n=0 stalls=0 before status rc gave_up=1 ended
-  local size moved start end
+  local size moved start end more=""
   work="$SOTAI/work/$name/$phase-$id"; result=retry; reason="dry run"
   log "$slug: $phase $id"
   [ "$DRY" = 1 ] && return
@@ -473,15 +476,19 @@ run_task() {
     [ "$ended" = 0 ] && { result=done; rm -f "$work/stuck"; return; }
     [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
     # A whole model gets one more session to fix what the check found.
-    [ "$mode" = whole ] && [ "$phase" = inception ] && [ -s "$work/check.txt" ] && steps=2
+    [ "$mode" = whole ] && [ "$phase" = inception ] && [ -s "$work/check.txt" ] && more="${more:-1}"
     # The same when it says a change is done that is not there, or forgets to say
     # that its pull request is finished.
     if [ "$mode" = whole ] && [ "$phase" = construction ]; then
       case "$status" in
-        done) if [ -s "$work/change" ] || [ "$on" != "$id" ]; then steps=2; fi ;;
-        '') [ "$on" = "$id" ] && [ -n "$(ready_pr "$id")" ] && steps=2 ;;
+        done) if [ -s "$work/change" ] || [ "$on" != "$id" ]; then more="${more:-1}"; fi ;;
+        '') [ "$on" = "$id" ] && [ -n "$(ready_pr "$id")" ] && more="${more:-1}" ;;
       esac
     fi
+    [ "$more" != 1 ] || { steps=$((n + 1)); more=used; }
+    # Stopped at the time limit, it goes on from its commits and notes, as long as each
+    # session gets further.
+    if [ "$mode" = whole ] && [ "$rc" = 142 ] && [ "$n" -lt "$WHOLE_SESSIONS" ]; then steps=$((n + 1)); fi
     [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
     [ "$status" = stuck ] && break
     if [ "$rc" != 0 ]; then
@@ -491,8 +498,8 @@ run_task() {
     if [ "$moved" = still ]; then stalls=$((stalls + 1)); else stalls=0; fi
     if [ "$stalls" -ge "${STALL_STEPS:-3}" ] || [ "$n" -ge "$steps" ]; then
       # A crash or a usage limit says nothing about the model, so it may try
-      # again next time. A step that runs into the time limit (142) counts as stuck.
-      if [ "$rc" != 0 ] && { [ "$mode" = whole ] || [ "$rc" != 142 ]; }; then gave_up=0; fi
+      # again next time. One that keeps running into the time limit (142) is stuck.
+      if [ "$rc" != 0 ] && [ "$rc" != 142 ]; then gave_up=0; fi
       break
     fi
   done
