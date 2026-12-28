@@ -81,7 +81,7 @@ while ! mkdir "$LOCK" 2>/dev/null; do
 done
 echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
-mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle" "$LOCK/reviews"
+mkdir -p "$LOCK/projects" "$LOCK/wanted" "$LOCK/idle" "$LOCK/reviews" "$LOCK/doing"
 echo 0 > "$LOCK/news"
 # Keep a Mac from idle sleep during the run. Closing the lid still puts it to sleep.
 # In a subshell of its own, or the last wait would wait for it too.
@@ -308,8 +308,11 @@ $(bash "$SOTAI/bin/hub.sh" help "$commands")"
     cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
     "$limit" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1 &
   session=$!
-  wait "$session"; ended_with=$?
-  session=""
+  echo "$slug: $1 $id" > "$LOCK/doing/${lane:-model}"
+  # Without the shell's own message about a session that a signal ended.
+  { wait "$session"; ended_with=$?; } 2>/dev/null
+  session=""; rm -f "$LOCK/doing/${lane:-model}"
+  [ "$ended_with" != 142 ] || log "$slug: the session was stopped at its time limit of $((limit / 60)) minutes"
   return "$ended_with"
 }
 
@@ -468,7 +471,7 @@ run_task() {
     [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
     [ "$status" = stuck ] && break
     if [ "$rc" != 0 ]; then
-      log "session $n ended with exit $rc"
+      [ "$rc" = 142 ] || log "session $n ended with exit $rc"
       if ! alive; then reason="$m does not respond. "; return; fi
     fi
     if [ "$mode" = step ] && [ "${JUDGE_MODE:-off}" != off ] && { [ "$rc" = 0 ] || [ "$rc" = 142 ]; }; then
@@ -953,10 +956,24 @@ if [ "$DRY" = 1 ]; then
 fi
 
 pids=""; count=0
-trap 'kill $pids 2>/dev/null; wait; exit 130' INT TERM
+# stop <exit code>: end the sessions, and say what they were working on. The next run
+# goes on with the same step. A lane may be in a command that takes minutes, such as a
+# question to a model, and ends after it. Do not wait for that: launchd and systemd
+# would lose patience, and call it a failure.
+stop() {
+  local doing i=0
+  trap '' INT TERM
+  doing="$(cat "$LOCK/doing"/* 2>/dev/null | awk '{ printf "%s%s", s, $0; s = ", " }')"
+  log "stopped${doing:+ while working on $doing}"
+  kill $pids 2>/dev/null
+  while [ "$i" -lt 10 ] && kill -0 $pids 2>/dev/null; do sleep 1; i=$((i + 1)); done
+  exit "$1"
+}
+trap 'stop 130' INT
+trap 'stop 0' TERM   # the way launchd and systemd stop a run, so it is no failure
 while read -r models <&5; do
   (
-    trap 'echo gone > "$LOCK/idle/${models%% *}"' EXIT
+    trap '{ echo gone > "$LOCK/idle/${models%% *}"; } 2>/dev/null' EXIT
     trap '[ -z "$session" ] || kill "$session" 2>/dev/null; exit 143' TERM
     run_lane "$models" "$@"
   ) &

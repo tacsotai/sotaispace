@@ -68,6 +68,8 @@ PLIST
 Description=sotaispace run, when it is due
 [Service]
 Type=oneshot
+# Only run.sh gets the signal to stop, and it stops the rest.
+KillMode=mixed
 ExecStart=/usr/bin/env bash "$SOTAI/bin/schedule.sh"
 Environment="PATH=$PATH"
 StandardOutput=append:$SOTAI/run.log
