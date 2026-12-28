@@ -2,10 +2,10 @@
 # Git hooks for agent sessions. run.sh points git here for each session, whatever
 # the agent is; your own git commands do not use them. Every name in this folder is
 # a link to this file. It runs the project's own hook of the same name, so nothing
-# the project set up is lost. Before that, pre-push and commit-msg check sotaispace's rules.
+# the project set up is lost. Before that, pre-push, pre-commit, and commit-msg check sotaispace's rules.
 set -uo pipefail
 name="$(basename "$0")"
-what=push; [ "$name" = commit-msg ] && what=commit
+what=push; case "$name" in commit-msg|pre-commit) what=commit ;; esac
 here="$(cd "$(dirname "$0")" && pwd)"
 
 refuse() {
@@ -60,6 +60,31 @@ check_message() {
     || refuse "the first line of the message has no issue number. End it with #$number and commit again."
 }
 
+# New files that a tool made, that may hold secrets, or that are large and binary. Files
+# that are in Git already are the project's own decision.
+check_files() {
+  local top tmp added found
+  [ "$(cd "$(git rev-parse --git-common-dir)" && pwd -P)" = "$SOTAI_PROJECT_GIT" ] || return 0
+  [ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ] || return 0
+  top="$(git rev-parse --show-toplevel)"
+  added="$(git -c core.quotePath=false diff --cached --name-only --no-renames --diff-filter=A)"
+  [ -n "$added" ] || return 0
+  # shellcheck source=../../bin/files.sh
+  source "$SOTAI/bin/files.sh"
+  tmp="$(mktemp -d)" || return 0
+  { generated_names "$top"; tool_folders "$top"; printf '%s\n' "${GENERATED_FILES:-}" | tr ' ' '\n'; } > "$tmp/made"; secret_names > "$tmp/secret"
+  found="$(printf '%s\n' "$added" | matching "$top" "$tmp/secret")"
+  if [ -z "$found" ]; then found="$(printf '%s\n' "$added" | matching "$top" "$tmp/made")"; else rm -rf "$tmp"
+    refuse "$(list_files "these files may hold secrets. Take them out with git rm --cached <file>, do not remove or print them, and add their names to .gitignore:" "$found")"; fi
+  rm -rf "$tmp"
+  [ -z "$found" ] || refuse "$(list_files "tools made these files. Take them out with git rm -r --cached <file or folder>:" "$found")"
+  # A binary file has no number of lines.
+  found="$(git -c core.quotePath=false diff --cached --numstat --no-renames --diff-filter=A | awk -F '\t' '$1 == "-" { print $3 }' \
+    | while IFS= read -r file; do [ "$(git cat-file -s ":$file" 2>/dev/null || echo 0)" -le 5000000 ] || echo "$file"; done)"
+  [ -z "$found" ] || refuse "$(list_files "these binary files are larger than 5 MB. Take them out with git rm --cached <file>:" "$found")"
+}
+
+if [ "$name" = pre-commit ] && [ -n "${SOTAI_PROJECT_GIT:-}" ]; then check_files; fi
 if [ "$name" = commit-msg ] && [ -n "${SOTAI_PROJECT_GIT:-}" ]; then check_message "$1"; fi
 
 input=""
