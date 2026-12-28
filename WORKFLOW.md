@@ -27,12 +27,8 @@ loop hit: tech, marketing, legal, finance, operations, ...
   opt no AGENTS.md
     s->>A: create an issue "Add AGENTS.md"
   end
-  alt the request fits in one session
-    s->>A: create one issue labeled "construction"
-  else
-    loop split it
-      s->>A: create an issue labeled "construction"
-    end
+  loop one, or several for larger work
+    s->>A: create an issue labeled "construction"
   end
   s->>A: comment the result on the issue
   s-->>d: notify
@@ -85,7 +81,7 @@ actor c as Container (stg)
 
 s->>A: find the "construction" issues of N
 s->>a: branch sotai/N
-loop each issue, in order of dependency (often there is only one)
+loop each issue, in order of dependency
   s->>a: gen dir, doc, code, ...
   loop until build and unit test pass
     s->>a: commit, build, unit test, bug fix
@@ -102,7 +98,7 @@ s->>A: open one pull request (closes all the issues)
 
 ### Check and correct
 
-The check starts as soon as the pull request is open, at any hour. The approval stays on until the check is over, and the developer is notified then. The [strong model](README.md#the-check-and-the-strong-model) does it. Without one, the model that built it does it in a new session, and the pull request says so.
+The check starts as soon as the pull request is open, at any hour. The approval stays on until the check is over, and the developer is notified then. The [strong model](.sotai/DESIGN.md#the-check-and-the-strong-model) does it. Without one, the model that built it does it in a new session, and the pull request says so.
 
 ```mermaid
 %%{init: {'sequence': {'mirrorActors': false}}}%%
@@ -115,10 +111,10 @@ box rgb(220, 252, 231) sotaispace
 end
 actor A as Remote Repo A
 
-loop until it passed, or 3 corrections were made
+loop until it passed, or the corrections are used up
   k->>A: read the request the developer approved, and the result
   k->>k: use it, as the request describes
-  k->>A: comment: passed, or at most 5 serious findings, each with an example
+  k->>A: comment: passed, or the serious findings, each with an example
   alt passed
     k->>k: break
   else serious findings, and corrections are left
@@ -137,9 +133,7 @@ else changes needed
 end
 ```
 
-- **Serious** is a wrong result, or a problem that a normal user would meet. Everything smaller is left out, so that it does not cost another round.
-- **When findings are left** after the third correction, the work stops there. The developer sees them in the pull request, and decides.
-- **When the checker is away**, such as at its usage limit, the pull request waits for it, and the developer is told once a day.
+When serious findings are left after the last correction, the work stops there. The developer sees them in the pull request, and decides.
 
 When an issue cannot be finished, sotaispace comments on it what is needed, removes "approve" from the inception issue, and notifies the developer. The work goes on when the developer answers and labels the inception issue "approve" again.
 
