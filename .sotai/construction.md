@@ -39,7 +39,7 @@ The issue may be wrong, and code built on a wrong issue is wasted. Before the fi
    Before you use a library, a command, or a service, look up its current documentation for the version the project uses, as the [rules about facts](AGENTS.md#facts) say. Never write an option, a function, or a version number from memory.
 3. Split the work into commits that the developer can review one by one: one purpose for each commit, in an order that builds up, and nothing broken in between. Say why in the message. End the first line of every commit message with the issue number, such as `Add the signup form #12`.
 4. Build, and run the unit tests and the other checks, such as lint and types, as the project's `AGENTS.md` describes. On failure, fix the bug, commit, and repeat this step.
-5. When everything passes, [review](skills/review/SKILL.md) the change against the issue and the inception issue it names. If you fix something, go back to step 4.
+5. When everything passes, [review](skills/review/SKILL.md) the change against the issue and the inception issue it names. If you fix something, do step 4 again. Whether another review follows, and of what, is in the review rules.
 6. Push the branch.
 
 ### When a part is built
