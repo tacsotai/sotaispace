@@ -8,10 +8,19 @@ secret_names() { printf '%s\n' .env '.env.*' '!.env.example' '!.env.sample' '!.e
 # files_of <folder>: every file in Git, and every new one that is not ignored
 files_of() { git -c core.quotePath=false -C "$1" ls-files -c -o --exclude-standard; }
 
+# on_branches <folder> <git command ...>: its output for each branch of sotaispace. In a
+# new project, the default branch shows neither the language nor what to ignore yet.
+on_branches() {
+  local folder="$1" branch; shift
+  git -C "$folder" for-each-ref --format='%(refname)' refs/heads/sotai | while IFS= read -r branch; do
+    git -c core.quotePath=false -C "$folder" "${@/BRANCH/$branch}" 2>/dev/null; echo
+  done
+}
+
 # generated_names <folder> [all]: the lines of generated.txt for the languages that the
 # project uses. With all, also the ones that depend on the project
 generated_names() {
-  files_of "$1" | sed 's|.*/||' | sort -u | awk -v all="${2:-}" '
+  { files_of "$1"; on_branches "$1" ls-tree -r --name-only BRANCH; } | sed 's|.*/||' | sort -u | awk -v all="${2:-}" '
     NR == FNR {
       if (/^#/ || !NF) next
       if (/^\[/) { s++; sub(/^\[[^]]*\] */, ""); marks[s] = $0; next }
@@ -50,6 +59,7 @@ ignored_names() {
   local own name
   own="$(git -C "$1" config --path core.excludesFile)" || own="${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore"
   [ ! -f "$own" ] || { cat "$own"; echo; }
+  on_branches "$1" show BRANCH:.gitignore
   generated_names "$1"; tool_folders "$1"
   # shellcheck disable=SC2086
   (set -f; for name in ${GENERATED_FILES:-}; do printf '%s\n' "$name"; done)
