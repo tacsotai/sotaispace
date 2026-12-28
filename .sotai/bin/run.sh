@@ -304,14 +304,13 @@ $(bash "$SOTAI/bin/hub.sh" help "$commands")"
   project_git="$(cd "$dir" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" || return 1
   # git status and git add leave out what tools create.
   ignored_names "$dir" > "$work/gitignore"
-  # perl's alarm stands in for timeout(1), which macOS does not have
   # In the background, so that a signal to stop reaches it at once.
   (export SOTAI SOTAI_DIR="$dir" SOTAI_PROJECT_GIT="$project_git" SOTAI_SLUG="$slug" SOTAI_SERVICE="$service" \
       SOTAI_BRANCH="$branch" SOTAI_ISSUE="$id" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
       GENERATED_FILES="${GENERATED_FILES:-}" \
       GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$SOTAI/hooks/git" \
       GIT_CONFIG_KEY_1=core.excludesFile GIT_CONFIG_VALUE_1="$work/gitignore"
-    cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
+    cd "$dir" && exec perl "$SOTAI/bin/session.pl" \
     "$limit" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1 &
   session=$!
   echo "$slug: $1 $id" > "$LOCK/doing/${lane:-model}"
@@ -980,7 +979,7 @@ trap 'stop 0' TERM   # the way launchd and systemd stop a run, so it is no failu
 while read -r models <&5; do
   (
     trap '{ echo gone > "$LOCK/idle/${models%% *}"; } 2>/dev/null' EXIT
-    trap '[ -z "$session" ] || kill "$session" 2>/dev/null; exit 143' TERM
+    trap '[ -z "$session" ] || { kill "$session"; wait "$session"; } 2>/dev/null; exit 143' TERM
     run_lane "$models" "$@"
   ) &
   pids="$pids $!"; count=$((count + 1))
