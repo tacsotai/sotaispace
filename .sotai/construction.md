@@ -51,6 +51,10 @@ Write a comment for the issue to a file in the work folder: what was built, the 
 
 Copy [the template](templates/AGENTS.md) to the top of the project, and fill it in from what the repository shows: build files, scripts, CI, and deployment settings. Remove a line or a section that nothing in the repository supports, rather than guessing, and list in the pull request what you removed. Run the build and test commands you wrote, but do not deploy: the developer has not checked the Staging section yet.
 
+### Adding .gitignore
+
+When you add `AGENTS.md`, or a command tells you about files that a tool made, run the command `gitignore` and commit the file. It adds what the tools of the project's languages create, and changes no existing line. The developer accepts it by merging. Do not remove files that a tool made, and leave lock files as they are unless the issue changes the dependencies.
+
 ## 3. Deploy and test on staging
 
 For the whole, this covers every part: read each construction issue, with its comments, and test that the parts work together. Fix what fails with a commit that names the inception issue.

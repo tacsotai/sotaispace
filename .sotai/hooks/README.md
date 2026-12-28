@@ -4,7 +4,7 @@ A rule that is only written down is sometimes forgotten. These hooks enforce the
 
 | Hook | Agents | What it does |
 |---|---|---|
-| `git/` | all | Refuses a push to another branch than the one of the session, `sotai/<issue number>`, a force-push, a push from another project, a commit that adds what looks like a secret, and a commit message without the issue number in its first line. Then runs the project's own hooks |
+| `git/` | all | Refuses a push to another branch than the one of the session, `sotai/<issue number>`, a force-push, a push from another project, a commit that adds what looks like a secret, new files that a tool made ([generated.txt](../generated.txt)), that may hold secrets, or that are binary and larger than 5 MB, and a commit message without the issue number in its first line. Then runs the project's own hooks |
 | `guard.sh` | Claude Code | Refuses merging, adding `approve`, force-pushing, and skipping the git hooks |
 | `finish.sh` | Claude Code | Reminds a `whole` model once when it stops without `status` and `report.md` |
 

@@ -70,7 +70,7 @@ is_built() {
 # left_behind <project folder> <number>: say what is not committed or not pushed yet
 left_behind() {
   local here
-  [ -z "$(git -C "$1" status --porcelain)" ] || echo "There are changes that are not committed. Commit them, or remove files that do not belong to the work."
+  uncommitted "$1"
   here="$(git -C "$1" rev-parse -q --verify "refs/heads/sotai/$2")" || return 0
   [ "$here" = "$(git -C "$1" ls-remote origin "refs/heads/sotai/$2" | cut -f 1)" ] \
     || echo "There are commits that are not pushed. Run: git push origin sotai/$2"
