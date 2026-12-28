@@ -102,7 +102,7 @@ Use a cloud agent, a local model, or both. List them in `.sotai/config.env`, and
 
 ```bash
 model claude whole - claude -p ...   # the full line is in config.env
-model local step http://127.0.0.1:11434/api/tags opencode run --auto --model local/qwen3.8:latest
+model local step http://127.0.0.1:11434/api/tags opencode run --standalone --auto --model local/qwen3.8:latest
 
 INCEPTION_MODELS="local"
 CONSTRUCTION_MODELS="local"
@@ -117,7 +117,7 @@ STRONG_MODEL="claude"   # reviews its work, and takes over what is beyond it
 - **One model:** name it in all three phases.
 - **Staying local:** list only local models and leave `STRONG_MODEL` empty, and no code goes to a cloud model. Your Git service, notifications, and web searches still use the internet.
 
-For local models, start from [.sotai/templates/opencode.json](.sotai/templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions.
+For local models, start from [.sotai/templates/opencode.json](.sotai/templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
 
 **The first limit:** with `SESSION_TIMEOUT=auto`, sotaispace measures how fast a local model reads and writes before its first work, in a minute or two, and sets the time for a session from that: from two to six hours. It measures again when the server has another model loaded. Set a number to choose the time yourself.
 
