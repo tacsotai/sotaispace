@@ -39,12 +39,10 @@ find_remote() {
     || parse_remote "$(git -C "$1" remote get-url origin 2>/dev/null)"
 }
 
-# newer_approval <opened> <approvals>: print the last of the approval times, oldest
-# first, if it is later than the time the pull request was opened. Both are ISO 8601.
+# newer_approval <time> <approved>: print when the issue was approved, if that is later
+# than the first time. Both are ISO 8601.
 newer_approval() {
-  local last
-  last="$(printf '%s\n' "$2" | tail -n 1)"
-  [[ "$last" > "$1" ]] && echo "$last"
+  [[ "$2" > "$1" ]] && echo "$2"
   return 0
 }
 

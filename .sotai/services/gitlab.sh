@@ -44,13 +44,18 @@ ready_pr() {
   api "/merge_requests?state=opened&source_branch=sotai/$1&per_page=100" \
     | jq -r '.[] | select((.draft | not) and .source_project_id == .target_project_id) | .web_url'
 }
+approved_at() {
+  local times
+  times="$(api "/issues/$1/resource_label_events?per_page=100" --paginate \
+    | jq -r '.[] | select(.action == "add" and .label.name == "approve") | .created_at')" || return 1
+  printf '%s\n' "$times" | tail -n 1
+}
 change_request() {
   local opened approved
   opened="$(api "/merge_requests?state=opened&source_branch=sotai/$1&per_page=100" \
     | jq -r '.[] | select((.draft | not) and .source_project_id == .target_project_id) | .created_at')" || return 1
   [ -n "$opened" ] || return 0
-  approved="$(api "/issues/$1/resource_label_events?per_page=100" --paginate \
-    | jq -r '.[] | select(.action == "add" and .label.name == "approve") | .created_at')" || return 1
+  approved="$(approved_at "$1")" || return 1
   newer_approval "$opened" "$approved"
 }
 pr_comments_with() {
