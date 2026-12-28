@@ -27,11 +27,11 @@ Use the MCP servers and web search you have. Check facts against primary sources
 
 ## 3. Construction issues
 
-Split the work into issues and create them in this project's repository, in the order they should be built.
+The prompt says how much one session can build. When the request fits in that, write one issue for all of it: one session that sees everything makes fewer mistakes where parts meet. Otherwise split the work, and create the issues in the order they should be built. When in doubt, split.
 
 - Look for construction issues that already belong to this inception issue first. Do not create them twice.
-- If the default branch has no `AGENTS.md`, or it still holds the `...` of [the template](templates/AGENTS.md), the first issue is "Add AGENTS.md", and every other issue depends on it. Do not create it twice for one project: if an open issue does this already, depend on that one.
-- Keep each issue small enough to build and test in one go. It may produce code, documents, or both.
+- If the default branch has no `AGENTS.md`, or it still holds the `...` of [the template](templates/AGENTS.md), the first issue is "Add AGENTS.md", and every other issue depends on it. With one issue for the whole request, adding it is a part of that issue instead. Do not create it twice for one project: if an open issue does this already, depend on that one.
+- Keep each issue small enough for one session, tests included. It may produce code, documents, or both.
 - Keep all of them together small enough for the developer to review as one pull request. If the request is larger, create only the issues for a first part that is useful by itself, and propose the rest in the closing comment, as inception issues to open.
 - If the request cannot be split without a decision that only the developer can make, do not guess: ask in a comment, and end with the status `blocked`.
 - Write each body so that it can be built without reading anything else:

@@ -68,12 +68,14 @@ with_line() {
 }
 
 # with_closes <file>: the same with a line for each issue that merging closes: the one
-# of the branch, and the construction issues built on it
+# of the branch, and the construction issues built on it. One that is built together with
+# its pull request has no comment that says so. run.sh wrote it down.
 with_closes() {
   local file n parts
   file="$(with_line "$1" "Closes #$id")" || return 1
   parts="$(linked_issues "$id")" || return 1
   for n in $parts; do
+    [ "$n" != "$(cat "${SOTAI_WORK:-}/only" 2>/dev/null)" ] || { file="$(with_line "$file" "Closes #$n")" || return 1; continue; }
     is_built "$n"
     case $? in 0) file="$(with_line "$file" "Closes #$n")" || return 1 ;; 2) return 1 ;; esac
   done

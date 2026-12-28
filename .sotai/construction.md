@@ -5,6 +5,7 @@ The prompt says which of these it is:
 | Input | Result | Do |
 |---|---|---|
 | **A part:** a construction issue of an approved inception issue. All parts share one branch | Built, tested, and pushed. No pull request yet | Sections 1 and 2, then `built` |
+| **The only issue:** an inception issue with one construction issue | Built, deployed to staging and tested there, with a pull request | Sections 1 to 4, for that issue |
 | **The whole:** the inception issue, after its last part | One pull request for all parts, deployed to staging and tested there | Sections 3 and 4 |
 | **A single issue:** a construction issue the developer approved by itself | A pull request, deployed to staging and tested there | Sections 1 to 4 |
 | **A change:** an issue whose pull request is open | The pull request, changed as the developer asked | Section 1, then what the change needs |
@@ -80,7 +81,7 @@ The command `open-pr` adds the lines that close the issues when it is merged.
 
 If the repository has checks, wait for them, and fix what fails. If the pull request is a draft, mark it ready once everything passes. After a change the developer asked for, also answer on the pull request: for each request, what you changed, or why you did not. Use the command `answer`.
 
-Before you open the pull request for the whole, [review](skills/review/SKILL.md) the complete change against the inception issue. Each part was reviewed only by itself. Fix every critical and major finding now, with a commit that names the inception issue. Leave one open only when the developer has to decide something, and name the decision first in the description.
+Before you open the pull request for the whole after several parts, [review](skills/review/SKILL.md) the complete change against the inception issue. Each part was reviewed only by itself. Fix every critical and major finding now, with a commit that names the inception issue. Leave one open only when the developer has to decide something, and name the decision first in the description.
 
 Do not merge it, and do not close any issue. Return to the default branch, and leave the working tree clean. Then use the command `finish`: it says what is missing, or ends the phase by writing `status` and `report.md` for you.
 

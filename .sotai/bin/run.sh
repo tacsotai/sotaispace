@@ -244,6 +244,17 @@ new_change() {
   printf '%s\n' "$3" "$2" "$head" ${answers:+"$answers"} > "$work/change"
 }
 
+# size_rule: how large a construction issue may be. A large one needs models that handle
+# an issue in one session, and any of them may get it.
+size_rule() {
+  local w v lines="${ONE_ISSUE_LINES:-1000}"
+  for w in $CONSTRUCTION_MODELS; do
+    v="MODEL_MODE_$w"; [ "${!v}" = whole ] || lines=0
+  done
+  if [ "$lines" = 0 ]; then echo "One session can build only a little here. Split the request into small construction issues."
+  else echo "One session can build about $lines lines, code, tests, and documents together. When the whole request fits in that, create one construction issue for all of it."; fi
+}
+
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
   local prompt asked why open="" ended_with commands="$1" part=0 limit
@@ -264,9 +275,16 @@ Work one step at a time, as $SOTAI/steps.md describes. Do one step in this sessi
   fi
   [ "$1" = inception ] && [ -s "$work/check.txt" ] && prompt="$prompt
 The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
+  [ "$1" = inception ] && prompt="$prompt
+$(size_rule)"
   if [ "$part" = 1 ]; then
     prompt="$prompt
 This issue is one part of inception issue #$on. All its parts are built on the branch sotai/$on. Do section 1 and 2 of the construction rules for this issue only, then use the command built. Do not deploy, and open no pull request: that comes after the last part."
+  elif [ "$1" = construction ] && [ -n "$only" ] && [ ! -s "$work/change" ] && [ -z "$open" ]; then
+    # hub.sh reads the file only: the pull request has to close this issue too.
+    echo "$only" > "$work/only"
+    prompt="$prompt
+This inception issue has one construction issue, #$only. Do all of it: sections 1 to 4 of the construction rules for #$only, from the code to the pull request, on the branch sotai/$on. Commit whenever something works, and push. When commits are there already, an earlier session was cut off: look at them, and go on from there."
   elif [ "$1" = construction ] && [ "$stack" = 1 ] && [ ! -s "$work/change" ] && [ -z "$open" ]; then
     prompt="$prompt
 This is an inception issue. All its construction issues are built on the branch sotai/$on: $(echo $parts | sed 's/[0-9][0-9]*/#&/g'). Do not build them again. Read what was reported on each of them, then do sections 3 and 4 of the construction rules for all of them together: test the whole, and open one pull request."
@@ -675,11 +693,24 @@ add_construction() {
 "; fi
 }
 
+# only_part <inception issue>: its construction issue, when there is just one, and it is
+# not built. A "whole" model builds it and opens the pull request in one session. Once it
+# started so, or as a part, everybody goes on the same way.
+# Fails when the Git service does not answer.
+only_part() {
+  local one at="$SOTAI/work/$name/construction"
+  one="$(linked_issues "$1")" || return 1
+  case "$one" in ''|*[!0-9]*) return 0 ;; esac
+  [ -e "$at-$1/only" ] || { [ "$mode" = whole ] && [ ! -e "$at-$one" ]; } || return 0
+  is_built "$one"
+  case $? in 1) echo "$one" ;; 2) return 1 ;; esac
+}
+
 # find_parts <inception issue>: what is next on its branch: the construction issues that
 # are not built yet, or else the pull request. A new construction issue does not go into
 # a pull request that is open already.
 find_parts() {
-  local n="$1" i linked open built="" left=""
+  local n="$1" i linked open built="" left="" one waits
   linked="$(linked_issues "$n" | sort -n; exit "${PIPESTATUS[0]}")" && open="$(open_pr "$n")" \
     || { log "$slug: could not read the construction issues of #$n"; return; }
   if [ -z "$open" ]; then
@@ -691,6 +722,13 @@ find_parts() {
         *) log "$slug: could not read #$i"; return ;;
       esac
     done
+    one="$(only_part "$n")" || { log "$slug: could not read the construction issues of #$n"; return; }
+    if [ -n "$one" ]; then
+      if ! waits="$(waiting_for "$one")"; then log "$slug: could not read what #$one depends on"
+      elif [ -n "$waits" ]; then log "$slug: #$one waits for $waits"
+      else add_construction "$n" "$n"; fi
+      return
+    fi
     for i in $left; do add_construction "$i" "$n" $built; done
     [ -z "$left" ] && [ -n "$built" ] || return 0
   fi
@@ -739,7 +777,7 @@ run_operation() {
 # run_project: one task for the model $m, so that others get their turn in between.
 # Fails when it did nothing.
 run_project() {
-  local inceptions constructions tasks n phase id on stack parts busy="$LOCK/projects/$name" wanted="$LOCK/wanted/$name" mine=1
+  local inceptions constructions tasks n phase id on stack parts only busy="$LOCK/projects/$name" wanted="$LOCK/wanted/$name" mine=1
   if [ "$DRY" = 0 ]; then
     # Another model waits for this project, and it is that one's turn.
     if [ -n "$(find "$wanted" -mmin -10 2>/dev/null)" ] && [ "$(cat "$wanted" 2>/dev/null)" != "$m" ]; then return 1; fi
@@ -769,8 +807,11 @@ run_project() {
   while read -r phase id on <&4; do
     [ -n "$phase" ] || continue
     [ "$DRY" = 1 ] || echo "$phase $id $on" > "$busy/task"
-    stack=0; parts=""
-    if [ "$phase" = construction ] && printf '%s\n' "$inceptions" | grep -qx "$id"; then stack=1; parts="$(linked_issues "$id" | sort -n)"; fi
+    stack=0; parts=""; only=""
+    if [ "$phase" = construction ] && printf '%s\n' "$inceptions" | grep -qx "$id"; then
+      stack=1; parts="$(linked_issues "$id" | sort -n)"
+      only="$(only_part "$id")" || { log "$slug: could not read the construction issues of #$id"; continue; }
+    fi
     if [ "$phase" != operation ] && ! prepare; then
       notify_daily "$slug: skipped #$id, the clone has local changes, is not on the default branch, or cannot be updated."
       continue
@@ -868,7 +909,7 @@ check_list() {
 # run_check <work folder of the work>
 run_check() {
   local clone="$dir" of="$1" at="${1##*/}" when who url ref what verdict word last=1 since
-  local dir work id on mode=whole stack=0 parts="" rows bad issue by at_time one start size rc end commit noted
+  local dir work id on mode=whole stack=0 parts="" only="" rows bad issue by at_time one start size rc end commit noted
   id="${at##*-}"; on="$id"
   { read -r when; read -r who; read -r url; } < "$of/delivered"
   log "$slug: check the pull request of #$id by $who"
