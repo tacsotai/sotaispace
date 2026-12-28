@@ -83,9 +83,20 @@ if [ "$DRY" = 0 ] && command -v caffeinate >/dev/null; then (caffeinate -i -w $$
 
 # approved <phase>: numbers of the approved open issues, oldest first
 approved() {
-  local out
+  local out n
   out="$(approved_issues "$1")" || return 1
-  echo "$out" | sort -n
+  for n in $(printf '%s\n' "$out" | sort -n); do used_up "$n" || echo "$n"; done
+}
+
+# used_up <number>: did work on this approval end already? The list of a Git service
+# can still name an issue for a while after its label was removed. unapprove keeps the
+# time of the last approval in the file. When the service does not say when the issue
+# was approved, it waits for the next look.
+used_up() {
+  local file="$SOTAI/work/$name/approval-$1" at
+  [ -s "$file" ] || return 1
+  at="$(approved_at "$1")" || return 0
+  [ -z "$(newer_approval "$(cat "$file")" "$at")" ]
 }
 
 # inception_done <number>: has the agent posted its closing comment?
@@ -504,7 +515,9 @@ summary() { head -n 1 "$work/report.md" 2>/dev/null | sed 's/^#* *//' | cut -c 1
 
 # The approval is used up: the issue waits for the developer.
 unapprove() {
-  remove_approve "$1" || log "could not remove approve from #$1"
+  mkdir -p "$SOTAI/work/$name"
+  approved_at "$1" > "$SOTAI/work/$name/approval-$1" || log "could not read when #$1 was approved"
+  remove_approve "$1" || log "could not remove approve from #$1. Remove it, and add it again to go on"
 }
 
 # check_errors: what the check found and no model fixed, for a comment
