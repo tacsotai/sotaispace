@@ -33,6 +33,8 @@ source "$SOTAI/bin/settings.sh"
 source "$SOTAI/bin/judge.sh"
 # shellcheck source=results.sh
 source "$SOTAI/bin/results.sh"
+# shellcheck source=sessions.sh
+source "$SOTAI/bin/sessions.sh"
 check_models || exit 1
 # Dates in logs and reports follow the schedule's time zone.
 [ -n "${TIMEZONE:-}" ] && export TZ="$TIMEZONE"
@@ -400,7 +402,7 @@ takes() { case " $(takers "$2" "$3") " in *" $1 "*) return 0 ;; esac; return 1; 
 #   retry      the model was away or failed; see reason
 run_task() {
   local phase="$1" id="$2" task="$3" steps n=0 stalls=0 before status rc gave_up=1 ended
-  local commit size moved verdict
+  local commit size moved verdict start end
   work="$SOTAI/work/$name/$phase-$id"; result=retry; reason="dry run"
   log "$slug: $phase $id"
   [ "$DRY" = 1 ] && return
@@ -433,10 +435,19 @@ run_task() {
     n=$((n + 1)); before="$(progress)"; rm -f "$work/status"
     commit="$(git -C "$dir" rev-parse -q --verify "refs/heads/sotai/$on" || git -C "$dir" rev-parse HEAD)"
     echo "=== $(date '+%F %T') $m, session $n" >> "$work/agent.log"
-    size="$(($(wc -c < "$work/agent.log")))"
+    size="$(($(wc -c < "$work/agent.log")))"; start="$(date +%s)"
     run_session "$phase" "$task"; rc=$?
     status="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
     finished "$phase" "$id" "$status"; ended=$?
+    moved=moved; [ "$(progress)" = "$before" ] && moved=still
+    case "$ended $status $rc" in
+      0\ *) end=done ;;
+      *\ blocked\ *|*\ stuck\ *) end="$status" ;;
+      *\ 142) end=timeout ;;
+      *\ 0) end=open ;;
+      *) end=error ;;
+    esac
+    keep_session "$start" "$phase" "$id" "$n" "$end" "$moved" "$work/agent.log" "$size"
     [ "$ended" = 0 ] && { result=done; rm -f "$work/stuck"; return; }
     [ "$ended" = 2 ] && { reason="The Git service did not answer. "; return; }
     # A whole model gets one more session to fix what the check found.
@@ -455,7 +466,6 @@ run_task() {
       log "session $n ended with exit $rc"
       if ! alive; then reason="$m does not respond. "; return; fi
     fi
-    moved=moved; [ "$(progress)" = "$before" ] && moved=still
     if [ "$mode" = step ] && [ "${JUDGE_MODE:-off}" != off ] && { [ "$rc" = 0 ] || [ "$rc" = 142 ]; }; then
       judge "$m" "$n" "$commit" "$size" "$moved"
       if [ "$JUDGE_MODE" = act ]; then
@@ -767,7 +777,7 @@ review_project() {
 # run_review <work folder of the work> [inception issue it is a part of]
 run_review() {
   local clone="$dir" of="$1" part="${2:-}" at="${1##*/}" kind when who url ref what verdict word
-  local dir work id on stack=0 parts="" rows bad issue by at_time one to
+  local dir work id on stack=0 parts="" rows bad issue by at_time one to start size rc end
   kind="${at%-*}"; id="${at##*-}"; on="$id"
   { read -r when; read -r who; read -r url; } < "$of/delivered"
   log "$slug: review $at by $who"
@@ -789,10 +799,13 @@ run_review() {
     log "$slug: could not check out $ref"; touch "$work/failed-$m"; return
   fi
   echo "=== $(date '+%F %T') $m" >> "$work/agent.log"
-  run_session daily-review "review $what"
+  size="$(($(wc -c < "$work/agent.log")))"; start="$(date +%s)"
+  run_session daily-review "review $what"; rc=$?
   git -C "$clone" worktree remove --force "$dir"
   verdict="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
   case "$verdict" in pass) word=passed ;; fail) word="found problems" ;; *) verdict="" ;; esac
+  end="${verdict:-error}"; [ "$rc" != 142 ] || end="${verdict:-timeout}"
+  keep_session "$start" daily-review "$id" 1 "$end" "$([ -n "$verdict" ] && echo moved || echo still)" "$work/agent.log" "$size"
   if [ -z "$verdict" ] || [ ! -s "$work/report.md" ]; then
     log "$slug: the review of $at gave no verdict; see $work/agent.log"; touch "$work/failed-$m"; return
   fi
