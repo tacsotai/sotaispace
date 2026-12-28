@@ -255,6 +255,21 @@ size_rule() {
   else echo "One session can build about $lines lines, code, tests, and documents together. When the whole request fits in that, create one construction issue for all of it."; fi
 }
 
+# step_rule <phase>: how much of the plan this session does. A review that was cut off
+# goes on with one question for each session, whatever the size is.
+step_rule() {
+  local size; size="$(work_size "$1")"
+  if grep -qE '^[[:space:]]*- \[ \]' "$work/review.md" 2>/dev/null && { [ "$size" = small ] || was_cut_off "$1" "$id"; }; then
+    echo "A review is under way, and only one question of it is your work now. Take the first open line in $work/review.md, check only that, and write the answer into the file with your tools: \"- [x]\", then the finding or what you tried. Then stop. Do not check lines with [x] again. Mark the review done in plan.md only when no line is open."
+    return
+  fi
+  case "$size" in
+    small) echo "Do one step in this session, then stop. This machine is slow, so keep steps small: one that reads or writes several files, or checks several things, is too large. Replace it with smaller ones first. A step that reviews begins with $work/review.md, one open line for each question. Write that file, answer only its first line in it, and stop. The next sessions answer the others." ;;
+    large) echo "This machine is fast enough for more than one step. When a step is done, confirmed, committed, and marked, go on with the next one, up to three in this session. Stop before a step that reviews: it needs a session of its own." ;;
+    *) echo "Do one step in this session, then stop." ;;
+  esac
+}
+
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
   local prompt asked why open="" ended_with commands="$1" part=0 limit
@@ -271,7 +286,7 @@ Look at $work/plan.md. If a step in it is not done, read $SOTAI/AGENTS.md and $S
 $SOTAI/bin/hub.sh finish $work/summary.md
 It tells you if something is still missing."
   elif [ "$mode" = step ]; then prompt="$prompt
-Work one step at a time, as $SOTAI/steps.md describes. Do one step in this session, then stop."
+Work one step at a time, as $SOTAI/steps.md describes. $(step_rule "$1")"
   fi
   [ "$1" = inception ] && [ -s "$work/check.txt" ] && prompt="$prompt
 The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
@@ -470,6 +485,8 @@ run_task() {
   fi
 
   steps=1; [ "$mode" = step ] && steps="${MAX_STEPS:-30}"
+  # Smaller pieces of the same work are more sessions.
+  [ "$mode" != step ] || [ "$(work_size "$phase")" != small ] || steps=$((steps * 2))
   while [ "$n" -lt "$steps" ]; do
     # Before every session, not only the first: a model server may stop in between.
     if ! alive; then

@@ -69,6 +69,7 @@ check_models() {
     done
   done
   [[ "${ONE_ISSUE_LINES:-1000}" =~ ^[0-9]+$ ]] || { echo "config.env: ONE_ISSUE_LINES must be a number: $ONE_ISSUE_LINES" >&2; return 1; }
+  case "${WORK_SIZE:-auto}" in auto|small|normal|large) ;; *) echo "config.env: WORK_SIZE must be auto, small, normal, or large: $WORK_SIZE" >&2; return 1 ;; esac
   [[ "${CHECK_ROUNDS:-3}" =~ ^[0-9]$ ]] || { echo "config.env: CHECK_ROUNDS must be a number from 0 to 9: $CHECK_ROUNDS" >&2; return 1; }
   [ -n "${STRONG_MODEL:-}" ] || return 0
   case " $MODELS " in *" $STRONG_MODEL "*) ;; *) echo "config.env: STRONG_MODEL names an unknown model: $STRONG_MODEL" >&2; return 1 ;; esac

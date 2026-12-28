@@ -13,7 +13,7 @@ All settings are in `config.env`, and `config.example.env` explains each one. Th
 
 ## Models at work
 
-- **`whole` or `step`:** `whole` handles an issue in one session. `step` makes a checklist and handles one item per session, for small models.
+- **`whole` or `step`:** `whole` handles an issue in one session. `step` makes a checklist and handles about one item per session, for small models.
 - **Building in one session:** a request of up to about 1000 lines (`ONE_ISSUE_LINES`) becomes one issue, and a `whole` model builds it at once, from the code to the pull request. In our trials this was faster than parts and steps, also with a local model of 35B, and the [check](#the-check-and-the-strong-model) found what it missed. To let such a model plan in steps and build at once, give it two `model` lines with the same health URL, and name the `whole` one in `CONSTRUCTION_MODELS`.
 - **Working at the same time:** every model works all the time, each on another project. One project gets one task at a time, because its clone and its staging environment are shared. Models with the same health URL are on one server, and take turns.
 - **Handing over:** a model that stops making progress hands its branch and notes to another one. When the last one is stuck too, the issue comes back to you.
@@ -26,6 +26,16 @@ For local models, start from [templates/opencode.json](templates/opencode.json),
 ## Time and output limits
 
 **The first limit:** with `SESSION_TIMEOUT=auto`, sotaispace measures how fast a local model reads and writes before its first work, in a minute or two, and sets the time for a session from that: from two to six hours. It measures again when the server has another model loaded. Set a number to choose the time yourself.
+
+**How much one session does:** with `WORK_SIZE=auto`, a `step` model gets work that fits its machine, for each phase.
+
+| Size | One session does | When |
+|---|---|---|
+| small | one small step, or one question of a review | The measured speed is low: a long session needs more than 40 minutes. Or two sessions were stopped at the time limit |
+| normal | one step | At the start |
+| large | up to three steps, but never a review together with other work | Five sessions in a row moved on, each within a quarter of the time limit |
+
+After sessions were stopped at the limit, the size does not grow again until the model or its command changes. A review that was cut off goes on one question at a time at any size, because its answers were lost when a model kept them for the end. The questions themselves stay the same: only how they are spread changes. `.sotai/bin/run.sh --sessions` shows the size. Set `WORK_SIZE` to choose it yourself.
 
 **Finding the right limits:** sotaispace records how long each session takes and how it ends. `.sotai/bin/run.sh --sessions` shows it for each model and phase, and proposes a setting when two or more sessions met the same limit. It changes nothing by itself. The records stay on the machine, in `.sotai/sessions.tsv`, and hold no text from your issues or code. They count only as long as the command of the model stays the same: when you change its model or context elsewhere, such as in the model server, delete the file. Replies that met the output limit are recognized for OpenCode only, and only when it reports them.
 
