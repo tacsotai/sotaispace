@@ -308,8 +308,10 @@ $(bash "$SOTAI/bin/hub.sh" help "$commands")"
     cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
     "$limit" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1 &
   session=$!
-  wait "$session"; ended_with=$?
+  # Without the shell's own message about a session that a signal ended.
+  { wait "$session"; ended_with=$?; } 2>/dev/null
   session=""
+  [ "$ended_with" != 142 ] || log "$slug: the session was stopped at its time limit of $((limit / 60)) minutes"
   return "$ended_with"
 }
 
@@ -468,7 +470,7 @@ run_task() {
     [ "$status" = blocked ] && { result=blocked; rm -f "$work/stuck"; return; }
     [ "$status" = stuck ] && break
     if [ "$rc" != 0 ]; then
-      log "session $n ended with exit $rc"
+      [ "$rc" = 142 ] || log "session $n ended with exit $rc"
       if ! alive; then reason="$m does not respond. "; return; fi
     fi
     if [ "$mode" = step ] && [ "${JUDGE_MODE:-off}" != off ] && { [ "$rc" = 0 ] || [ "$rc" = 142 ]; }; then
