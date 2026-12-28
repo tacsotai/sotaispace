@@ -68,6 +68,7 @@ check_models() {
       case " $MODELS " in *" $m "*) ;; *) echo "config.env: $v names an unknown model: $m" >&2; return 1 ;; esac
     done
   done
+  [[ "${ONE_ISSUE_LINES:-1000}" =~ ^[0-9]+$ ]] || { echo "config.env: ONE_ISSUE_LINES must be a number: $ONE_ISSUE_LINES" >&2; return 1; }
   [[ "${CHECK_ROUNDS:-3}" =~ ^[0-9]$ ]] || { echo "config.env: CHECK_ROUNDS must be a number from 0 to 9: $CHECK_ROUNDS" >&2; return 1; }
   [ -n "${STRONG_MODEL:-}" ] || return 0
   case " $MODELS " in *" $STRONG_MODEL "*) ;; *) echo "config.env: STRONG_MODEL names an unknown model: $STRONG_MODEL" >&2; return 1 ;; esac
