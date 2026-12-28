@@ -8,6 +8,10 @@
 
 ## Build and test
 
+<!-- Use commands that leave the lock file as it is, where there are any: npm ci,
+     cargo build --locked, uv sync --locked, dotnet restore --locked-mode,
+     composer install. -->
+
 - Build: `...`
 - Unit test: `...`
 - Lint and type check: `...`

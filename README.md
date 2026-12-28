@@ -232,6 +232,7 @@ sotaispace/
 │   ├── steps.md             # how small models work, one step at a time
 │   ├── skills/              # know-how the rules call for: review, tests, security, ...
 │   ├── hooks/               # refuse what the rules forbid
+│   ├── generated.txt        # what the tools of each language create, and nobody commits
 │   ├── config.example.env   # settings; your copy is config.env
 │   ├── mcp.json             # MCP servers for Claude Code
 │   ├── bin/                 # run, schedule, check, add, install, uninstall
