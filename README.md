@@ -119,6 +119,8 @@ STRONG_MODEL="claude"   # reviews its work, and takes over what is beyond it
 
 For local models, start from [.sotai/templates/opencode.json](.sotai/templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions.
 
+**The first limit:** with `SESSION_TIMEOUT=auto`, sotaispace measures how fast a local model reads and writes before its first work, in a minute or two, and sets the time for a session from that: from two to six hours. It measures again when the server has another model loaded. Set a number to choose the time yourself.
+
 **Finding the right limits:** sotaispace records how long each session takes and how it ends. `.sotai/bin/run.sh --sessions` shows it for each model and phase, and proposes a setting when two or more sessions met the same limit. It changes nothing by itself. The records stay on the machine, in `.sotai/sessions.tsv`, and hold no text from your issues or code. They count only as long as the command of the model stays the same: when you change its model or context elsewhere, such as in the model server, delete the file. Replies that met the output limit are recognized for OpenCode only, and only when it reports them.
 
 ### The daily review and the strong model
