@@ -64,46 +64,14 @@ s->>s: check Repository Interconnection
 
 ## Construction
 
-All "construction" issues of one "inception" issue N are built on the same branch, sotai/N. The last step tests them together, and opens one pull request.
+All "construction" issues of one "inception" issue N are built on the same branch, sotai/N. Then the whole is tested, checked against the request, and corrected, and only after that the developer gets it. Nobody has to do anything in between.
 
-### Build each issue
-
-```mermaid
-%%{init: {'sequence': {'mirrorActors': false}}}%%
-sequenceDiagram
-
-box rgb(220, 252, 231) sotaispace
-  participant s as Agent
-  participant a as Repo A
-end
-actor A as Remote Repo A
-
-s->>A: find the "construction" issues of N
-s->>a: branch sotai/N
-loop each issue, in order of dependency
-  s->>a: gen dir, doc, code, ...
-  loop Construction
-    s->>a: commit
-    s->>a: build and unit test
-    alt bug
-      s->>a: bug fix
-    else
-      s->>s: break
-    end
-  end
-  s->>a: push the branch
-  a-->>A:
-  s->>A: comment on the issue: built
-end
-```
-
-### Test the whole and open the pull request
+### Build
 
 ```mermaid
 %%{init: {'sequence': {'mirrorActors': false}}}%%
 sequenceDiagram
 
-actor d as Developer
 box rgb(220, 252, 231) sotaispace
   participant s as Agent
   participant a as Repo A
@@ -111,36 +79,26 @@ end
 actor A as Remote Repo A
 actor c as Container (stg)
 
+s->>A: find the "construction" issues of N
+s->>a: branch sotai/N
+loop each issue, in order of dependency
+  s->>a: gen dir, doc, code, ...
+  loop until build and unit test pass
+    s->>a: commit, build, unit test, bug fix
+  end
+  s->>A: push the branch, comment on the issue: built
+end
 loop until the whole works
   s->>A: deploy the branch
   A-->>c:
-  s->>s: create test-cases.yaml
-  s->>c: server test
-  alt bug
-    s->>a: bug fix
-  else
-    s->>s: break
-  end
+  s->>c: test-cases.yaml, server test, bug fix
 end
 s->>A: open one pull request (closes all the issues)
-s->>A: remove "approve" from the "inception" issue
-s-->>d: notify
-
-d->>A: review the pull request
-alt OK
-  d->>A: merge (all the issues are closed)
-else changes needed
-  d->>A: comment & label "approve" to the "inception" issue again
-end
 ```
 
-When an issue cannot be finished, sotaispace comments on it what is needed, removes "approve" from the inception issue, and notifies the developer. The work goes on when the developer answers and labels the inception issue "approve" again.
+### Check and correct
 
-A "construction" issue that the developer labels "approve" by itself takes the same way alone, with a branch and a pull request of its own.
-
-## Daily review
-
-With a [strong model](README.md#the-daily-review-and-the-strong-model), every morning, before the developer looks at the results.
+The check starts as soon as the pull request is open, at any hour. The approval stays on until the check is over, and the developer is notified then. The [strong model](README.md#the-check-and-the-strong-model) does it. Without one, the model that built it does it in a new session, and the pull request says so.
 
 ```mermaid
 %%{init: {'sequence': {'mirrorActors': false}}}%%
@@ -148,28 +106,40 @@ sequenceDiagram
 
 actor d as Developer
 box rgb(220, 252, 231) sotaispace
-  participant l as Local models
-  participant s as Strong model
+  participant l as Agent
+  participant k as Checker
 end
 actor A as Remote Repo A
 
-loop all the time
-  l->>A: construction issues, commits, pull requests
-end
-loop 6:00 to 8:00: everything handed in and not reviewed yet
-  s->>A: read the issue and the result
-  s->>A: comment: passed, or what is wrong
-  s-->>d: notify
-  opt a built issue without a pull request yet has problems
-    l->>A: fix them before the pull request
+loop until it passed, or 3 corrections were made
+  k->>A: read the request the developer approved, and the result
+  k->>k: use it, as the request describes
+  k->>A: comment: passed, or at most 5 serious findings, each with an example
+  alt passed
+    k->>k: break
+  else serious findings, and corrections are left
+    l->>A: fix them, test, push, answer
   end
 end
-note over d,A: after 8:00
-d->>A: merge, or comment & label "approve" to the inception issue again
-opt the issue failed twice, or the success rate is too low
-  s->>A: take over the work
+l->>A: remove "approve" from the "inception" issue
+l-->>d: notify: passed, or what is still open
+
+d->>A: review the pull request
+alt OK
+  d->>A: merge (all the issues are closed)
+else changes needed
+  d->>A: comment & label "approve" to the "inception" issue again
+  note over l,A: fix, and check again
 end
 ```
+
+- **Serious** is a wrong result, or a problem that a normal user would meet. Everything smaller is left out, so that it does not cost another round.
+- **When findings are left** after the third correction, the work stops there. The developer sees them in the pull request, and decides.
+- **When the checker is away**, such as at its usage limit, the pull request waits for it, and the developer is told once a day.
+
+When an issue cannot be finished, sotaispace comments on it what is needed, removes "approve" from the inception issue, and notifies the developer. The work goes on when the developer answers and labels the inception issue "approve" again.
+
+A "construction" issue that the developer labels "approve" by itself takes the same way alone, with a branch and a pull request of its own.
 
 ## Operation
 

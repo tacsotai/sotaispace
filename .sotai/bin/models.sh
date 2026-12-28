@@ -68,11 +68,12 @@ check_models() {
       case " $MODELS " in *" $m "*) ;; *) echo "config.env: $v names an unknown model: $m" >&2; return 1 ;; esac
     done
   done
+  [[ "${CHECK_ROUNDS:-3}" =~ ^[0-9]$ ]] || { echo "config.env: CHECK_ROUNDS must be a number from 0 to 9: $CHECK_ROUNDS" >&2; return 1; }
   [ -n "${STRONG_MODEL:-}" ] || return 0
   case " $MODELS " in *" $STRONG_MODEL "*) ;; *) echo "config.env: STRONG_MODEL names an unknown model: $STRONG_MODEL" >&2; return 1 ;; esac
   v="MODEL_MODE_$STRONG_MODEL"
   [ "${!v}" = whole ] || { echo "config.env: STRONG_MODEL must be a whole model: $STRONG_MODEL" >&2; return 1; }
-  check_hours "${REVIEW_HOURS:-06:00-08:00}" || { echo "config.env: REVIEW_HOURS must be a range such as 06:00-08:00: $REVIEW_HOURS" >&2; return 1; }
+  [ -z "${REVIEW_HOURS:-}" ] || check_hours "$REVIEW_HOURS" || { echo "config.env: REVIEW_HOURS must be empty, or a range such as 06:00-08:00: $REVIEW_HOURS" >&2; return 1; }
   for v in "HAND_OVER_AFTER=${HAND_OVER_AFTER:-2}" "PASS_RATE=${PASS_RATE:-70}" "RATE_MIN=${RATE_MIN:-5}" "RATE_RESULTS=${RATE_RESULTS:-10}" "RATE_DAYS=${RATE_DAYS:-14}"; do
     [[ "${v#*=}" =~ ^[1-9][0-9]*$ ]] || { echo "config.env: ${v%%=*} must be a whole number above 0: ${v#*=}" >&2; return 1; }
   done

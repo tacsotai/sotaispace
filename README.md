@@ -9,7 +9,7 @@ sotaispace is a workspace that moves your projects forward every day.
 
 ## Concept
 
-You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, splits the work into new issues, builds them one after the other, tests the whole on staging, and opens one pull request. You approve once, at the start, and review once, at the end. Then you merge, and decide what comes next. sotaispace also reports on production.
+You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, splits the work into new issues, builds them one after the other, tests the whole on staging, checks the result against your request, corrects it, and hands you one pull request. You approve once, at the start, and review once, at the end. Then you merge, and decide what comes next. sotaispace also reports on production.
 
 The work goes through three phases, [inception](WORKFLOW.md#inception), [construction](WORKFLOW.md#construction), and [operation](WORKFLOW.md#operation), inspired by [AI-DLC](https://awslabs.github.io/aidlc-workflows/).
 
@@ -41,9 +41,10 @@ d->>A: label "approve" to the issue
 loop all the time
   note over d,A: Inception: split into construction issues
   note over d,A: Construction: build all, one pull request
+  note over d,A: Check: compare with the request, correct at most 3 times
   note over d,A: Operation: report on production
 end
-s->>A: every morning: review what the local models did
+s-->>d: notify: the pull request is checked and ready
 d->>A: review and merge the pull request
 d->>A: create "inception" issues & label "approve"
 ```
@@ -107,7 +108,7 @@ model local step http://127.0.0.1:11434/api/tags opencode run --standalone --aut
 INCEPTION_MODELS="local"
 CONSTRUCTION_MODELS="local"
 OPERATION_MODELS="local"
-STRONG_MODEL="claude"   # reviews its work, and takes over what is beyond it
+STRONG_MODEL="claude"   # checks its work, and takes over what is beyond it
 ```
 
 - **`whole` or `step`:** a strong model handles an issue in one session (`whole`). A small one makes a checklist and handles one item per session (`step`).
@@ -115,7 +116,7 @@ STRONG_MODEL="claude"   # reviews its work, and takes over what is beyond it
 - **Handing over:** a model that stops making progress hands its branch and notes to another one. When the last one is stuck too, the issue comes back to you.
 - **Waiting:** when every model that could do the work is away, the issue keeps `approve` and waits.
 - **One model:** name it in all three phases.
-- **Staying local:** list only local models and leave `STRONG_MODEL` empty, and no code goes to a cloud model. Your Git service, notifications, and web searches still use the internet.
+- **Staying local:** list only local models and leave `STRONG_MODEL` empty, and no code goes to a cloud model. A new session of the local model does the [check](#the-check-and-the-strong-model) then. Your Git service, notifications, and web searches still use the internet.
 
 For local models, start from [.sotai/templates/opencode.json](.sotai/templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
 
@@ -123,13 +124,16 @@ For local models, start from [.sotai/templates/opencode.json](.sotai/templates/o
 
 **Finding the right limits:** sotaispace records how long each session takes and how it ends. `.sotai/bin/run.sh --sessions` shows it for each model and phase, and proposes a setting when two or more sessions met the same limit. It changes nothing by itself. The records stay on the machine, in `.sotai/sessions.tsv`, and hold no text from your issues or code. They count only as long as the command of the model stays the same: when you change its model or context elsewhere, such as in the model server, delete the file. Replies that met the output limit are recognized for OpenCode only, and only when it reports them.
 
-### The daily review and the strong model
+### The check and the strong model
 
-Small models work around the clock, but not everything is within their reach. With `STRONG_MODEL="claude"`, a strong model looks at what they did, and takes over what they cannot do:
+A local model says that it is done, but it does not notice everything. So every pull request is checked against your request before you get it. With `STRONG_MODEL="claude"`, a strong model does this, and takes over what the others cannot do:
 
-1. **From 6:00 to 8:00** (`REVIEW_HOURS`), it reviews what the others handed in: every set of construction issues, every issue that was built, and every pull request. It comments there: passed, or what is wrong. It changes nothing itself. When an issue that is not in a pull request yet has problems, its model fixes them before you see the pull request.
-2. **After 8:00, you review**, as always: merge, or comment and label the inception issue `approve` again. The findings of the review are handed to the model that makes the change, so if you agree with them, the label is enough.
-3. **sotaispace keeps count.** Each construction issue counts by itself. It passes when you merge it. When you ask for a change or close the pull request, those fail in which the review found problems; if it found none, the pull request counts as one failure. Until you decide, the verdict of the review counts. A model that gets stuck fails too.
+1. **At once, at any hour**, it checks each pull request as soon as it is open, and comments: passed, or at most five serious findings, each with an example. It changes nothing itself. To use its limits only at certain times, set `REVIEW_HOURS`, such as `06:00-08:00`. The pull requests wait until then.
+2. **The model that built it corrects it**, and the check runs again. After three corrections (`CHECK_ROUNDS`) you get it with what is still open. You do nothing in between, and the issue keeps `approve` until then.
+3. **You review**, after the notification: merge, or comment and label the inception issue `approve` again.
+4. **sotaispace keeps count.** The work passes when you merge it. It fails when you ask for a change or close the pull request, when findings are left after the last correction, or when the model gets stuck.
+
+**Without a strong model**, a new session of the local model does the check, and the pull request says so. It finds less, because it often makes the same mistake twice. Look more closely then.
 
 The strong model takes over:
 
@@ -225,7 +229,7 @@ sotaispace/
 │   ├── inception.md         # rules for each phase
 │   ├── construction.md
 │   ├── operation.md
-│   ├── daily-review.md      # how the strong model reviews the others
+│   ├── final-check.md       # how a pull request is checked against the request
 │   ├── steps.md             # how small models work, one step at a time
 │   ├── skills/              # know-how the rules call for: review, tests, security, ...
 │   ├── hooks/               # refuse what the rules forbid
