@@ -2,7 +2,7 @@
 # One run: inception, construction, and operation for every project.
 #   run.sh [--dry-run] [project ...]
 #   run.sh --scheduled
-#   run.sh --results
+#   run.sh --results | --sessions
 # Without project names, it goes through every git repository in the workspace.
 # Every model works at the same time as the others, on another project: a project has
 # one clone and one staging environment, so only one task goes on there. The run ends
@@ -11,7 +11,8 @@
 # after the other on one branch, sotai/<inception issue>, and end in one pull request.
 # A construction issue that is approved by itself gets its own branch and pull request.
 # With --scheduled, work that stopped with an error rests for an hour; schedule.sh uses this.
-# With --results, it only prints the success rate of each model.
+# With --results, it only prints the success rate of each model, and with --sessions how
+# long its sessions take and how they end.
 # All state lives on the issues and pull requests, so it can be stopped and started at any time.
 set -uo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +21,8 @@ DRY=0; SCHEDULED=0; SHOW=0
 case "${1:-}" in
   --dry-run) DRY=1; shift ;;
   --scheduled) SCHEDULED=1; shift ;;
-  --results) SHOW=1; shift ;;
+  --results) SHOW=results; shift ;;
+  --sessions) SHOW=sessions; shift ;;
 esac
 
 [ -f "$SOTAI/config.env" ] || { echo "Run .sotai/bin/install.sh first." >&2; exit 1; }
@@ -38,7 +40,7 @@ source "$SOTAI/bin/sessions.sh"
 check_models || exit 1
 # Dates in logs and reports follow the schedule's time zone.
 [ -n "${TIMEZONE:-}" ] && export TZ="$TIMEZONE"
-[ "$SHOW" = 0 ] || { show_results; exit; }
+[ "$SHOW" = 0 ] || { "show_$SHOW"; exit; }
 STRONG_MODEL="${STRONG_MODEL:-}"
 REVIEW_HOURS="${REVIEW_HOURS:-06:00-08:00}"
 
