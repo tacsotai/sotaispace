@@ -37,6 +37,8 @@ source "$SOTAI/bin/judge.sh"
 source "$SOTAI/bin/results.sh"
 # shellcheck source=sessions.sh
 source "$SOTAI/bin/sessions.sh"
+# shellcheck source=speed.sh
+source "$SOTAI/bin/speed.sh"
 check_models || exit 1
 # Dates in logs and reports follow the schedule's time zone.
 [ -n "${TIMEZONE:-}" ] && export TZ="$TIMEZONE"
@@ -238,7 +240,8 @@ start_change() {
 
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
-  local prompt asked open="" ended_with commands="$1" part=0
+  local prompt asked open="" ended_with commands="$1" part=0 limit
+  limit="$(session_limit)"
   [ "$1" = construction ] && [ "$on" != "$id" ] && { part=1; commands=part; }
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
   # The pull request of a first round is open, but the agent did not say it is done.
@@ -303,7 +306,7 @@ $(bash "$SOTAI/bin/hub.sh" help "$commands")"
       SOTAI_BRANCH="$branch" SOTAI_ISSUE="$id" SOTAI_WORK="$work" SOTAI_MODE="$mode" \
       GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$SOTAI/hooks/git"
     cd "$dir" && exec perl -e 'alarm shift; exec @ARGV or die "$!\n"' \
-    "${SESSION_TIMEOUT:-7200}" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1 &
+    "$limit" "${cmd[@]}" "$prompt") </dev/null >>"$work/agent.log" 2>&1 &
   session=$!
   wait "$session"; ended_with=$?
   session=""
@@ -917,6 +920,8 @@ run_lane() {
       if ! alive; then
         notify_daily "$m does not respond. The work waits for it, or goes on with other models."; continue
       fi
+      # Nothing else uses its server now: the models there are all in this lane.
+      [ "$DRY" = 1 ] || [ "${SESSION_TIMEOUT:-auto}" != auto ] || measure
       if [ "$m" = "$STRONG_MODEL" ] && within_hours "$REVIEW_HOURS"; then each_project review_project "$@"; fi
       each_project run_project "$@" && did=1
     done

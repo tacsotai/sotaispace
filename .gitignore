@@ -8,6 +8,7 @@
 /.sotai/work/
 /.sotai/results.tsv
 /.sotai/sessions.tsv
+/.sotai/speeds.tsv
 /.sotai/run.log
 /.sotai/run.log.1
 /.sotai/.lock/
