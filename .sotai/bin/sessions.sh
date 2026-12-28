@@ -27,6 +27,42 @@ keep_session() {
     "$name" "$2" "$3" "$4" "$5" "$6" "$(cut_replies "$7" "$8")" >> "$SESSIONS"
 }
 
+# work_size <phase>: how much a session of the "step" model $m gets: small, normal, or
+# large. WORK_SIZE=auto starts from the measured speed: small when a long session needs
+# more than 40 minutes. Then its records in this phase count, oldest first. Two sessions
+# stopped at the time limit make it smaller, and it never grows again. Five in a row that
+# moved on within a quarter of the limit make it large, but not on a slow machine.
+work_size() {
+  local s
+  [ "${WORK_SIZE:-auto}" = auto ] || { echo "$WORK_SIZE"; return; }
+  s="$(speed)" || s="0 0"
+  { cat "$SESSIONS" 2>/dev/null; :; } | awk -F '\t' -v m="$m" -v p="$1" -v id="$(command_id)" -v limit="$(session_limit)" \
+      -v r="${s% *}" -v w="${s#* }" -v reads="$SESSION_READS" -v writes="$SESSION_WRITES" '
+    BEGIN { size = 2; if (r > 0 && w > 0 && reads / r + writes / w > 2400) { size = 1; fixed = 1 } }
+    $3 != m || $6 != p || $4 != id { next }
+    $9 == "timeout" { quick = 0; if (++late == 2) { late = 0; fixed = 1; if (size > 1) size-- } next }
+    ($9 == "open" || $9 == "done") && $10 == "moved" && $11 == 0 && $2 < limit / 4 { if (++quick == 5 && !fixed) size = 3; next }
+    { quick = 0 }
+    END { split("small normal large", name, " "); print name[size] }'
+}
+
+# was_cut_off <phase> <issue>: was a session on this issue stopped at the time limit?
+was_cut_off() {
+  awk -F '\t' -v n="$name" -v p="$1" -v i="$2" '$5 == n && $6 == p && $7 == i && $9 == "timeout" { f = 1 } END { exit !f }' "$SESSIONS" 2>/dev/null
+}
+
+# size_basis: for the records of the model $m in one phase on standard input, what its
+# size rests on, and how long it takes until they can say more
+size_basis() {
+  [ "${WORK_SIZE:-auto}" = auto ] || { echo "set in config.env"; return; }
+  awk -F '\t' '{ all += $2 } $9 == "timeout" { late++ }
+    END {
+      if (late > 1) print "from " NR " sessions, " late " of them stopped at the time limit"
+      else if (NR >= 5) print "from " NR " sessions"
+      else { k = 5 - NR; print "a first value. " k " more session" (k > 1 ? "s" : "") " can tell, about " int(k * all / NR / 60 + 0.5) " min of work" }
+    }'
+}
+
 # show_sessions: for the developer, what the latest sessions of each model show, and
 # which settings they speak for. It changes nothing.
 show_sessions() {
@@ -47,6 +83,7 @@ show_sessions() {
         print "  ended: " out (still ? " (" still " without progress)" : "")
       }'
     propose "$p" <<< "$rows"
+    [ "$mode" != step ] || echo "  Work for one session: $(work_size "$p"), $(size_basis <<< "$rows")"
   done <<< "$(cut -f 3,6 "$SESSIONS" | sort -u)"
 }
 
