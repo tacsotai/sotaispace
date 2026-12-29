@@ -24,6 +24,8 @@ The prompt lists the commands for issues and pull requests. Copy them from there
 
 The first line of `report.md` is sent to the developer as a notification that others may be able to read: one plain sentence, with no secrets, personal data, or log excerpts.
 
+**Write a long file in parts.** One reply can hold only so much, and when it is cut off, nothing of the file is written. Begin with a short version that works, then add one function, one test, or one section with each call, at most about 100 lines.
+
 Use the language of the project's README for issues, comments, documents, and the report. Labels and the lines the phase rules ask for word by word stay as they are.
 
 ## Skills and hooks
