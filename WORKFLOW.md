@@ -162,7 +162,7 @@ end
 s->>c: check log, DB
 c-->>s: data
 s->>s: analysis
-s-->>d: notify
+s-->>d: notify (issue)
 
 opt any problem
   d->>c: administration
