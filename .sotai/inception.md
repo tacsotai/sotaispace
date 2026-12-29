@@ -40,7 +40,7 @@ The developer makes the basic choices, because changing them later means buildin
 
    ```
    - [x] Users: about 50 employees, says the request
-   - [x] Legal: does not matter, no personal data is stored
+   - [x] Marketing: does not matter, only our own staff uses it
    - [ ] Technology: Java, says README.md. The framework is open
    ```
 
