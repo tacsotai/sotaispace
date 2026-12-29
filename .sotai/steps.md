@@ -9,6 +9,7 @@ Look at `plan.md` in the work folder:
 3. **Every step is checked.** Confirm that the result the phase asks for exists, including anything the developer asked for since. If something is missing, add steps for it and stop. Otherwise end the phase: in construction with the command `finish`, or `built` for a part, elsewhere by writing `report.md` and `status`.
 
 - Announcing what you will do is not doing it. Use the tools before you stop.
+- When you know a result, write it into its file and mark the step in the next call, before you check, count, or tidy anything else. What only stands in the conversation is lost when the session ends.
 - A plan someone else started is yours now. Check it against the facts, and continue it.
 - In inception, make each issue a step of its own, with its draft, the check, and the creation. A later session does not see what you read, so keep the exact words of your sources in the work folder.
 - When a step is too large, replace it with smaller ones.
