@@ -5,6 +5,7 @@ Know-how the phase rules call for. Each one is a folder with a `SKILL.md`, in th
 | Skill | Phase | Based on, in AI-DLC |
 |---|---|---|
 | [explore-codebase](explore-codebase/SKILL.md) | inception, construction | `code-analysis-guide.md`, `brownfield.md` |
+| [basic-choices](basic-choices/SKILL.md) | inception | `market-research-methods.md`, `nfr-requirements-guide.md`, the scopes |
 | [corner-checklist](corner-checklist/SKILL.md) | inception, construction | `corner-checklist.md` |
 | [test-design](test-design/SKILL.md) | construction | `construction.md` guardrails, v1 `property-based-testing.md` |
 | [security-baseline](security-baseline/SKILL.md) | inception, construction | v1 `security-baseline.md`, `threat-modelling-stride.md` |
