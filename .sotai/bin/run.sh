@@ -568,14 +568,14 @@ run_task() {
 }
 
 # deliver <number> <URL>: keep who handed this in, for the check and the success rate.
-# The strong model is not rated, and does not check its own work. The file checking
-# says that the check comes next: until then, no model works on the issue.
+# The file checking says that the check comes next: until then, no model works on the
+# issue. Work of the strong model is checked too: it often finishes what others built.
 deliver() {
   local f at rows="" now
   now="$(date +%s)"
   rm -f "$work/delivered" "$work/reviewed" "$work/failed" "$work/no-verdict"
   if [ "$on" != "$1" ]; then
-    [ "$m" = "$STRONG_MODEL" ] || printf '%s\n' "$now" "$m" "$2" "part $on" > "$work/delivered"
+    printf '%s\n' "$now" "$m" "$2" "part $on" > "$work/delivered"
     return
   fi
   # The pull request of an inception issue stands for everything built on its branch.
@@ -593,11 +593,10 @@ deliver() {
   elif [ -s "$work/change" ]; then
     rows="$rows$(cat "$work/kept" 2>/dev/null)"; rows="${rows:+$rows
 }"
-    [ "$m" = "$STRONG_MODEL" ] || rows="$rows$1 $m $now
+    rows="$rows$1 $m $now
 "
   fi
-  [ -n "$rows" ] || [ "$m" != "$STRONG_MODEL" ] || return 0
-  if [ "$m" = "$STRONG_MODEL" ]; then touch "$work/reviewed"; else touch "$work/checking"; fi
+  touch "$work/checking"
   { printf '%s\n' "$now" "$m" "$2"; printf '%s' "$rows"; } > "$work/delivered"
 }
 
@@ -666,14 +665,9 @@ run_construction() {
   if [ "$result" = done ]; then
     url="$(ready_pr "$1" | head -n 1)"
     deliver "$1" "$url"
-    if [ -e "$work/checking" ]; then
-      log "$slug: the pull request of #$1 is open, and the check comes next: $url"
-      [ -z "$REVIEW_HOURS" ] || within_hours "$REVIEW_HOURS" \
-        || notify "$slug #$1: the pull request is open. The check waits until $REVIEW_HOURS, and may still change it. $url"
-    else
-      unapprove "$1"; rm -f "$work/rounds"
-      notify "$slug #$1: the pull request is ready to review. $(summary) $url"
-    fi
+    log "$slug: the pull request of #$1 is open, and the check comes next: $url"
+    [ -z "$REVIEW_HOURS" ] || within_hours "$REVIEW_HOURS" \
+      || notify "$slug #$1: the pull request is open. The check waits until $REVIEW_HOURS, and may still change it. $url"
   else
     if [ "$result" = exhausted ] && [ ! -s "$work/report.md" ]; then
       open="$(ready_pr "$1" | head -n 1)"
@@ -990,7 +984,7 @@ run_check() {
   # The developer may have decided, or asked for a change, in the meantime.
   [ "$(head -n 1 "$of/delivered" 2>/dev/null)" = "$when" ] || return
   { printf '**Check by %s: %s**\n\n' "$m" "$word"
-    [ -n "$STRONG_MODEL" ] || printf 'The model that built it checked it, in a new session. It may miss its own mistakes.\n\n'
+    [ "$m" != "$who" ] || printf 'The model that handed it in checked it, in a new session. It may miss its own mistakes.\n\n'
     cat "$work/report.md"; printf '\n\n%s\n' "$REVIEW"; } > "$work/comment.md"
   comment_pr "${url##*/}" "$work/comment.md" \
     || { log "could not comment on $url"; touch "$work/failed-$m"; return; }

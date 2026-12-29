@@ -67,7 +67,7 @@ The strong model takes over:
 - **an issue**, when work on it failed twice (`HAND_OVER_AFTER`)
 - **a phase of a project**, such as construction in `repo-a`, from every model of which less than 70% (`PASS_RATE`) of the last 10 results there passed. It takes at least 5 results to say so. Results older than 14 days no longer count, so the model then gets another chance.
 
-As long as another model may still do the work, that one gets it. `.sotai/bin/run.sh --results` prints the success rates. What the strong model did itself is not reviewed by it, only by you. It is never used because the others are busy or away.
+As long as another model may still do the work, that one gets it. `.sotai/bin/run.sh --results` prints the success rates. What the strong model built or finished itself is checked too, by a new session of it, and the comment on the pull request says so. It is not rated. It is never used because the others are busy or away.
 
 When the strong model is away, such as at its usage limit, the pull request waits for it, and the developer is told once a day. **Serious** is a wrong result, or a problem that a normal user would meet. Everything smaller is left out, so that it does not cost another round.
 
