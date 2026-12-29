@@ -27,33 +27,33 @@ Use the MCP servers and web search you have. Check facts against primary sources
 
 ### Basic choices
 
-Everything is built on these choices, and changing them later means building again. So the developer makes them, not you. Settle them before you create an issue. Write `choices.md` in the work folder, with one line for each side, in this order, and with these English names:
+The developer makes the basic choices, because changing them later means building again. Settle them before you create an issue.
 
-```
-- [x] Users: about 50 employees (#2)
-- [ ] Technology: the framework is open; Java is settled (README.md)
-- [x] Legal: does not matter here, no personal data is stored
-```
+1. Write `choices.md` in the work folder, with one line for each side:
 
-| Side | What it settles |
-|---|---|
-| Users | Who it is for, how many users and requests, how fast that grows |
-| Business | Whether people need it, alternatives, pricing |
-| Legal | Laws for the product, the data, and payments; privacy; licenses |
-| Technology | Language, frameworks for the server and the screens, CSS, database |
-| Architecture | How the parts work together, threads, how it scales |
-| Infrastructure | Which cloud or own machines, how much CPU and memory, running costs |
-| Operation | Logs with times, monitoring, backup, errors and timeouts |
+   | Side | What to settle |
+   |---|---|
+   | Users | Who it is for, how many users and requests, how fast that grows |
+   | Business | Whether people need it, alternatives, pricing |
+   | Legal | Laws for the product, the data, and payments; privacy; licenses |
+   | Technology | Language, frameworks for the server and the screens, CSS, database |
+   | Architecture | How the parts work together, threads, how it scales |
+   | Infrastructure | Which cloud or own machines, how much CPU and memory, running costs |
+   | Operation | Logs with times, monitoring, backup, errors and timeouts |
 
-`[x]` means settled: by the request, a comment of the developer, the project, or because it does not matter here. Say which. Code that exists has settled what it uses, so a change to an existing project often leaves nothing open. `[ ]` means open: the request needs the choice, and nobody has made it.
+   Begin a line with `[x]` when the side is settled or does not matter for this request, and say why. Begin it with `[ ]` when a choice is open. For example:
 
-- **Nothing is open:** go on.
-- **The request leaves the choices to you:** take what you would recommend, mark it `[x]`, and go on.
-- **Otherwise:** ask for all open choices at once. Write one table: the choice, two or three candidates, your recommendation, and the reason. Below it, say that approving again accepts the recommendations, and that a comment before it can change them. Post it with the command `ask`, and stop.
+   ```
+   - [x] Users: about 50 employees, says the request
+   - [x] Legal: does not matter, no personal data is stored
+   - [ ] Technology: Java, says README.md. The framework is open
+   ```
 
-When the developer has approved again, the comments after your question are the answer. Where they say nothing, your recommendation holds. Mark the lines `[x]`, and go on. Ask again only when the answer contradicts itself.
-
-Write into each construction issue the choices it needs. The first issue also adds all of them to the **Decisions** section of the project's `AGENTS.md`, one line for each, with the reason. Later requests follow that section.
+   A choice is settled when the request, a comment of the developer, or the project says it, or when the code uses it already.
+2. If the request says that you may choose, choose yourself, and change `[ ]` to `[x]`.
+3. If a `[ ]` is left, ask the developer. Write one table with all open choices: two or three candidates for each, your recommendation, and the reason. Write below it how to answer: label the issue `approve` again to accept the recommendations, and comment before that to change one. Post it with the command `ask`, and stop.
+4. When the developer has approved again, read the comments below your question. Without a comment on a choice, take your recommendation. Change `[ ]` to `[x]`.
+5. Write into each construction issue the choices it needs. Let the first issue add all choices to the **Decisions** section of the project's `AGENTS.md`, one line for each, with the reason.
 
 ## 3. Construction issues
 

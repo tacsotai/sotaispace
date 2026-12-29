@@ -16,7 +16,7 @@ help() {
   echo "$me pr <number>                     read a pull request, its reviews, and all its comments"
   echo "Add the folder of another project to read there, such as: $me issue 3 other-project"
   case "${1:-all}" in inception|all)
-    echo "$me ask <number> <file>             ask the developer to decide the basic choices, in a comment on the inception issue. That ends the session"
+    echo "$me ask <number> <file>             ask the developer to decide the open basic choices. Then stop"
     echo "$me create-issue \"<title>\" <file>   check the text in the file, and create a construction issue from it"
     echo "$me end-inception <number> <file>   post the closing comment on the inception issue" ;;
   esac
@@ -115,7 +115,7 @@ choices_settled() {
   for side in Users Business Legal Technology Architecture Infrastructure Operation; do
     grep -qE "^- \[[xX]\] $side:.*[[:alnum:]]" "$file" 2>/dev/null || left="$left $side"
   done
-  [ -z "$left" ] || fail "the issue was not created. $file has no line \"- [x] <side>: ...\" yet for:$left. Settle the basic choices first, as inception.md says."
+  [ -z "$left" ] || fail "the issue was not created. $file needs a line \"- [x] <side>: ...\" for each of these:$left. See Basic choices in inception.md."
 }
 
 command="${1:-help}"; [ $# -gt 0 ] && shift
