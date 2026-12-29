@@ -166,6 +166,6 @@ s-->>d: notify (issue)
 
 opt any problem
   d->>c: administration
-  d->>A: create an issue labeled "construction" or "inception"
+  d->>A: edit the issue, and label it "construction" or "inception"
 end
 ```
