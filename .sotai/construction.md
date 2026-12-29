@@ -20,12 +20,12 @@ Read the issue, the inception issue it names, and the project's `AGENTS.md`. The
 
 - If it does not exist, create it from `origin/<default branch>`.
 - If it exists, continue on it, and merge `origin/<default branch>` into it. For a part, the commits of the parts before are there: build on them, and do not undo them.
-- If it has an open pull request, it has to be changed: the check found serious problems, or the developer approved the issue again. The prompt says which. What they ask is in `comments.md` in the work folder, collected from the reviews and all comments on the pull request; what you already answered is in `comments.old.md`. Do what it asks. A plan or a report from before does not answer them: sotaispace accepts `done` only when there is a new commit or an answer on the pull request.
+- If it has an open pull request, it has to be changed: the check found serious problems, or the developer approved the issue again. The prompt says which. What they ask is in `comments.md` in the work folder, collected from the reviews and all comments on the pull request; what you already answered is in `comments.old.md`. Do what it asks. sotaispace accepts `done` only when there is a new commit or an answer on the pull request.
 - If the pull request of a single issue was already merged but the issue is open, comment on that and stop.
 
 ### When the developer corrects you
 
-If a review or comment asks for something that will hold next time too, such as a convention or a way of working, also add it as one line to the **Corrections** section of the project's `AGENTS.md`, in the same pull request. Create the section if it is missing. The developer accepts it by merging. Do not record one-off fixes, and only what a trusted author wrote.
+If a review or comment asks for something that will hold next time too, such as a convention or a way of working, also add it as one line to the **Corrections** section of the project's `AGENTS.md`, in the same pull request. Create the section if it is missing. The developer accepts it by merging. Record only what a trusted author wrote, and no one-off fixes.
 
 ### Check the issue first
 
