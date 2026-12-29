@@ -106,16 +106,21 @@ my_pr() {
   echo "$n"
 }
 
-# choices_settled: may construction issues be created? Not before choices.md says for
-# each side of the table in inception.md how it was settled. Outside a session nobody asks.
+# choices_settled: may construction issues be created? Not before choices.md says how
+# each side was settled, as skills/basic-choices says. Outside a session nobody asks.
 choices_settled() {
-  local file="${SOTAI_WORK:-}/choices.md" side left=""
+  local file="${SOTAI_WORK:-}/choices.md" rules="$SOTAI/skills/basic-choices/SKILL.md" side sides left=""
   [ -d "${SOTAI_WORK:-}" ] || return 0
-  ! grep -qE '^[[:space:]]*- \[ \]' "$file" 2>/dev/null || fail "the issue was not created. A choice in $file is still open. Ask the developer: $me ask <number> <file>"
-  for side in Users Business Marketing Legal Security Technology Architecture Infrastructure Operation; do
-    grep -qE "^- \[[xX]\] $side:.*[[:alnum:]]" "$file" 2>/dev/null || left="$left $side"
+  case "$(head -n 1 "$file" 2>/dev/null | tr -d '[:space:]')" in
+    Kind:change) sides=Security ;;
+    Kind:private|Kind:internal|Kind:public) sides="Users Business Marketing Legal Security Technology Architecture Infrastructure Operation" ;;
+    *) fail "the issue was not created. The first line of $file must be \"Kind: change\", \"Kind: private\", \"Kind: internal\", or \"Kind: public\". Follow $rules first." ;;
+  esac
+  ! grep -qE '^[[:space:]]*- \[ \]' "$file" || fail "the issue was not created. A choice in $file is still open. Ask the developer: $me ask <number> <file>"
+  for side in $sides; do
+    grep -qE "^- \[[xX]\] $side:.*[[:alnum:]]" "$file" || left="$left $side"
   done
-  [ -z "$left" ] || fail "the issue was not created. $file needs a line \"- [x] <side>: ...\" for each of these:$left. See Basic choices in inception.md."
+  [ -z "$left" ] || fail "the issue was not created. $file needs a line \"- [x] <side>: ...\" for each of these:$left. Follow $rules."
 }
 
 command="${1:-help}"; [ $# -gt 0 ] && shift
@@ -160,7 +165,7 @@ case "$command" in
     [ "$n" = "${SOTAI_ISSUE:-$n}" ] || fail "ask on the inception issue you work on, #$SOTAI_ISSUE."
     comment_file "$n" "$2" || fail "could not comment on issue #$n."
     if [ -d "${SOTAI_WORK:-}" ]; then
-      echo "Basic choices have to be decided before anything is built. The last comment on the issue lists them." > "$SOTAI_WORK/report.md"
+      echo "Basic choices have to be decided before anything is built. The last comment on the issue lists them. Details: $SOTAI_WORK/sources.md" > "$SOTAI_WORK/report.md"
       echo blocked > "$SOTAI_WORK/status"
     fi
     echo "Asked on issue #$n. Stop now. The work goes on when the developer approves again." ;;
