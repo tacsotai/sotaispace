@@ -16,14 +16,15 @@ Do not change any file in the project in this phase.
 
 Look at the request from each of these sides, and keep only what matters for this issue:
 
-- **Tech:** architecture, platform limits, regions, dependencies, security, running costs
+- **Tech:** architecture, platform limits, regions, dependencies, running costs
+- **Security:** what an attacker could want, the ways in, personal data, accounts and rights
 - **Marketing:** who it is for, whether they need it, alternatives, how they will find it
 - **Legal:** licenses, trademarks, privacy, terms, regulations
 - **Finance:** pricing, payments, tax, budget
 - **Operations:** deployment, monitoring, support, incidents, data retention
 - Any other side this project needs
 
-Use the MCP servers and web search you have. Check facts against primary sources, as the [rules about facts](AGENTS.md#facts) say, and say plainly what you could not confirm. Keep each source with its exact words in `sources.md` in the work folder; the issues need them. Mark legal and tax findings as drafts for a professional to review. Where it applies, use the [security baseline](skills/security-baseline/SKILL.md) for the security part.
+Use the MCP servers and web search you have. Check facts against primary sources, as the [rules about facts](AGENTS.md#facts) say, and say plainly what you could not confirm. Keep each source with its exact words in `sources.md` in the work folder; the issues need them. Mark legal and tax findings as drafts for a professional to review. Use the [security baseline](skills/security-baseline/SKILL.md) for the security part.
 
 ### Basic choices
 
@@ -36,6 +37,7 @@ The developer makes the basic choices, because changing them later means buildin
    | Users | Who it is for, how many users and requests, how fast that grows |
    | Business | Whether people need it, alternatives, pricing |
    | Legal | Laws for the product, the data, and payments; privacy; licenses |
+   | Security | What has to be protected and from whom, who may do what, how users sign in, what can be reached from the internet |
    | Technology | Language, frameworks for the server and the screens, CSS, database |
    | Architecture | How the parts work together, threads, how it scales |
    | Infrastructure | Which cloud or own machines, how much CPU and memory, running costs |
@@ -49,11 +51,13 @@ The developer makes the basic choices, because changing them later means buildin
    - [ ] Technology: Java, says README.md. The framework is open
    ```
 
+   Security always matters: never write that it does not. Follow the [security baseline](skills/security-baseline/SKILL.md).
+
    A choice is settled when the request, a comment of the developer, or the project says it, or when the code uses it already.
 2. If the request says that you may choose, choose yourself, and change `[ ]` to `[x]`.
 3. If a `[ ]` is left, ask the developer. Write one table with all open choices: two or three candidates for each, your recommendation, and the reason. Write below it how to answer: label the issue `approve` again to accept the recommendations, and comment before that to change one. Post it with the command `ask`, and stop.
 4. When the developer has approved again, read the comments below your question. Without a comment on a choice, take your recommendation. Change `[ ]` to `[x]`.
-5. Write into each construction issue the choices it needs. Let the first issue add all choices to the **Decisions** section of the project's `AGENTS.md`, one line for each, with the reason.
+5. Write into each construction issue the choices it needs, and its protections as conditions under **Done when**. Let the first issue add all choices to the **Decisions** section of the project's `AGENTS.md`, one line for each, with the reason.
 
 ## 3. Construction issues
 

@@ -31,7 +31,7 @@
 ## Decisions
 
 <!-- The basic choices of the project, with the reason: users, business, legal,
-     technology, architecture, infrastructure, operation. sotaispace asks you when
+     security, technology, architecture, infrastructure, operation. sotaispace asks you when
      one is open, adds a line here in a pull request, and does not ask again. -->
 
 ## Corrections
