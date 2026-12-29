@@ -9,8 +9,9 @@
 RESULTS="$SOTAI/results.tsv"
 
 # record <time> <model> <phase> <issue> <pass|fail> <by> [inception issue]: for the
-# project in $name
+# project in $name. The strong model is not rated: nobody could take over from it.
 record() {
+  [ "$2" != "${STRONG_MODEL:-}" ] || return 0
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$name" "$3" "$4" "$5" "$6" "${7:-}" >> "$RESULTS"
 }
 
