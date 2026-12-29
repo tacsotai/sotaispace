@@ -49,6 +49,8 @@ In a trial on the faster of two machines, five sessions took about an hour. `--s
 
 **No subagents on a local model:** a model with a health URL is told to review by itself. In a trial, a reviewer ran next to the agent that built, on a server with one slot. The server kept only one of the two conversations, so it read all of it again for each reply: 4 to 15 minutes, where it had been 10 to 20 seconds. Two sessions of two hours ended that way, without one finding. Fresh eyes come from the [check](#the-check-and-the-strong-model), which is a session of its own.
 
+**Long files in parts:** the [rules](AGENTS.md#where-you-write) ask for at most about 100 lines with each call. In trials on two machines, a model tried to write a whole file in one reply, met the limit of 8192 tokens, and lost all of it: 14 minutes on the faster machine. On the slower one, the session ended with an error after three such replies.
+
 **Finding the right limits:** sotaispace records how long each session takes and how it ends. `.sotai/bin/run.sh --sessions` shows it for each model and phase, and proposes a setting when two or more sessions met the same limit. It changes nothing by itself. The records stay on the machine, in `.sotai/sessions.tsv`, and hold no text from your issues or code. They count only as long as the command of the model stays the same: when you change its model or context elsewhere, such as in the model server, delete the file. Replies that met the output limit are recognized for OpenCode only, and only when it reports them.
 
 ## The check and the strong model
