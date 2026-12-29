@@ -112,7 +112,7 @@ choices_settled() {
   local file="${SOTAI_WORK:-}/choices.md" side left=""
   [ -d "${SOTAI_WORK:-}" ] || return 0
   ! grep -qE '^[[:space:]]*- \[ \]' "$file" 2>/dev/null || fail "the issue was not created. A choice in $file is still open. Ask the developer: $me ask <number> <file>"
-  for side in Users Business Legal Security Technology Architecture Infrastructure Operation; do
+  for side in Users Business Marketing Legal Security Technology Architecture Infrastructure Operation; do
     grep -qE "^- \[[xX]\] $side:.*[[:alnum:]]" "$file" 2>/dev/null || left="$left $side"
   done
   [ -z "$left" ] || fail "the issue was not created. $file needs a line \"- [x] <side>: ...\" for each of these:$left. See Basic choices in inception.md."

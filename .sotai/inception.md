@@ -14,17 +14,9 @@ Do not change any file in the project in this phase.
 
 ## 2. Investigation
 
-Look at the request from each of these sides, and keep only what matters for this issue:
+Look at the request from each side in the table under [Basic choices](#basic-choices), and any other side this project needs. Keep only what matters for this request.
 
-- **Tech:** architecture, platform limits, regions, dependencies, running costs
-- **Security:** what an attacker could want, the ways in, personal data, accounts and rights
-- **Marketing:** who it is for, whether they need it, alternatives, how they will find it
-- **Legal:** licenses, trademarks, privacy, terms, regulations
-- **Finance:** pricing, payments, tax, budget
-- **Operations:** deployment, monitoring, support, incidents, data retention
-- Any other side this project needs
-
-Use the MCP servers and web search you have. Check facts against primary sources, as the [rules about facts](AGENTS.md#facts) say, and say plainly what you could not confirm. Keep each source with its exact words in `sources.md` in the work folder; the issues need them. Mark legal and tax findings as drafts for a professional to review. Use the [security baseline](skills/security-baseline/SKILL.md) for the security part.
+Use the MCP servers and web search you have. Check facts against primary sources, as the [rules about facts](AGENTS.md#facts) say, and say plainly what you could not confirm. Keep each source with its exact words in `sources.md` in the work folder; the issues need them. You cannot decide whether a right is infringed or a law is met: search, write what you found and where, and mark legal and tax findings as drafts for a professional to review. Use the [security baseline](skills/security-baseline/SKILL.md) for the security part.
 
 ### Basic choices
 
@@ -35,13 +27,14 @@ The developer makes the basic choices, because changing them later means buildin
    | Side | What to settle |
    |---|---|
    | Users | Who it is for, how many users and requests, how fast that grows |
-   | Business | Whether people need it, alternatives, pricing |
-   | Legal | Laws for the product, the data, and payments; privacy; licenses |
+   | Business | Whether customers exist and pay, market size (TAM, SAM, SOM) with the calculation and its sources, pricing, costs, and when it makes a profit; payments and tax |
+   | Marketing | Competitors and alternatives, what makes this one different, how people find it |
+   | Legal | Rights of others: trademarks (also for the name), patents, copyright, designs. Licenses of what is used. Privacy, consumer protection, terms of use, the rules of the trade and of each country it is offered in |
    | Security | What has to be protected and from whom, who may do what, how users sign in, what can be reached from the internet |
-   | Technology | Language, frameworks for the server and the screens, CSS, database |
+   | Technology | Language, frameworks for the server and the screens, CSS, database, dependencies, limits of the platform |
    | Architecture | How the parts work together, threads, how it scales |
-   | Infrastructure | Which cloud or own machines, how much CPU and memory, running costs |
-   | Operation | Logs with times, monitoring, backup, errors and timeouts |
+   | Infrastructure | Which cloud or own machines, regions, how much CPU and memory, running costs |
+   | Operation | Deployment, logs with times, monitoring, backup, errors and timeouts, support, how long data is kept |
 
    Begin a line with `[x]` when the side is settled or does not matter for this request, and say why. Begin it with `[ ]` when a choice is open. For example:
 
