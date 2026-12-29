@@ -271,7 +271,7 @@ step_rule() {
   fi
   case "$size" in
     small) echo "Do one step in this session, then stop. This machine is slow, so keep steps small: one that reads or writes several files, or checks several things, is too large. Replace it with smaller ones first. A step that reviews begins with $work/review.md, one open line for each question. Write that file, answer only its first line in it, and stop. The next sessions answer the others." ;;
-    large) echo "This machine is fast enough for more than one step. When a step is done, confirmed, committed, and marked, go on with the next one, up to three in this session. Stop before a step that reviews: it needs a session of its own." ;;
+    large) echo "This machine is fast enough for more than one step. When a step is done, confirmed, committed, and marked, go on with the next one, up to three in this session. Do not review work you did in this session: leave that to the next one." ;;
     *) echo "Do one step in this session, then stop." ;;
   esac
 }
