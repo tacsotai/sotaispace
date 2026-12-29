@@ -20,7 +20,7 @@ actor A as Remote Repo A
 actor m as MCP
 
 s->>A: find issues labeled "approve" and "inception"
-loop hit: tech, marketing, legal, finance, operations, ...
+loop hit: tech, security, marketing, legal, finance, operations, ...
   note over s,A: Repository Interconnection
 
   s->>m: investigations
