@@ -22,7 +22,7 @@ When the request does not say it, take the kind that fits best, and ask about it
 
 ## 2. Go through the sides
 
-One side after the other: read its file, look up what it asks for, and write one line for it to `choices.md`. Write the details and the sources to `sources.md`.
+One side after the other: read its file, look up what it asks for, and write one line for it to `choices.md`. Write each fact with its source to `sources.md` as soon as you have it, before you look up the next one: a long search is forgotten.
 
 | Side | About |
 |---|---|
@@ -37,7 +37,7 @@ One side after the other: read its file, look up what it asks for, and write one
 | [Operation](operation.md) | What happens after the release |
 
 - `- [x] <side>: ...` when it is settled, or does not matter. Say where that comes from, or why.
-- `- [ ] <side>: ...` when the developer has to decide. Say what.
+- `- [ ] <side>: ...` when something is open. Say what, and what you recommend.
 
 ```
 Kind: internal
@@ -46,7 +46,7 @@ Kind: internal
 - [ ] Technology: Java (README.md). The framework is open
 ```
 
-A choice is settled when the request, a comment of the developer, or the project says it, or when the code uses it already. Security always matters.
+A choice is settled when the request, a comment of the developer, or the project says it, or when the code uses it already. Your own recommendation does not settle it, however clear it is: write `[ ]`. Security always matters.
 
 ## 3. Ask once
 
@@ -55,7 +55,7 @@ If the request says that you may choose, choose yourself, change `[ ]` to `[x]`,
 Otherwise write one comment for the developer, short enough to read in five minutes:
 
 1. **Is it worth building?** One or two sentences. Say it plainly when the facts speak against it.
-2. **Please decide:** a table with at most seven rows: the choice, two or three candidates, your recommendation, and the reason. Take what only the developer can know or want: goal, money, risk, taste, and what is hard to change later.
+2. **Please decide:** a table with at most seven rows: the choice, two or three candidates, your recommendation, and the reason. The framework, the database, and where it runs are always in it when they are open. Then take what only the developer can know or want: goal, money, risk, taste, and what is hard to change later.
 3. **I will do this unless you object:** everything else, one line for each side.
 4. **How to answer:** label the issue `approve` again to accept all recommendations. To change something, comment before that.
 
@@ -75,6 +75,8 @@ Then write the decisions where they are used:
 
 ## Facts
 
+- Look up at most five pages for one side, then write its line. Read web pages only, and download no files such as spreadsheets.
+- A number that is roughly right is enough, from one page you can trust: 200,000 or 250,000 shops lead to the same choice. When you do not find it, write an estimate, and say how you got there.
 - You have no way to search: write "not looked up", and never fill the gap from memory.
 - Search for the kind of product, not for the developer's idea. Searches leave this machine.
 - You cannot decide whether a right is infringed or a law is met. Write what you searched and what you found, and that a professional has to look at it.
