@@ -16,6 +16,7 @@ help() {
   echo "$me pr <number>                     read a pull request, its reviews, and all its comments"
   echo "Add the folder of another project to read there, such as: $me issue 3 other-project"
   case "${1:-all}" in inception|all)
+    echo "$me ask <number> <file>             ask the developer to decide the basic choices, in a comment on the inception issue. That ends the session"
     echo "$me create-issue \"<title>\" <file>   check the text in the file, and create a construction issue from it"
     echo "$me end-inception <number> <file>   post the closing comment on the inception issue" ;;
   esac
@@ -105,6 +106,18 @@ my_pr() {
   echo "$n"
 }
 
+# choices_settled: may construction issues be created? Not before choices.md says for
+# each side of the table in inception.md how it was settled. Outside a session nobody asks.
+choices_settled() {
+  local file="${SOTAI_WORK:-}/choices.md" side left=""
+  [ -d "${SOTAI_WORK:-}" ] || return 0
+  ! grep -qE '^[[:space:]]*- \[ \]' "$file" 2>/dev/null || fail "the issue was not created. A choice in $file is still open. Ask the developer: $me ask <number> <file>"
+  for side in Users Business Legal Technology Architecture Infrastructure Operation; do
+    grep -qE "^- \[[xX]\] $side:.*[[:alnum:]]" "$file" 2>/dev/null || left="$left $side"
+  done
+  [ -z "$left" ] || fail "the issue was not created. $file has no line \"- [x] <side>: ...\" yet for:$left. Settle the basic choices first, as inception.md says."
+}
+
 command="${1:-help}"; [ $# -gt 0 ] && shift
 usage="$(help | grep -F -- "$me $command " | sed 's/   .*//')"
 tmp="$(mktemp -d)" || exit 1
@@ -142,8 +155,17 @@ case "$command" in
     need $# 2 2; n="$(number "$1")" || exit 1; text_file "$2"; connect
     comment_file "$n" "$2" || fail "could not comment on issue #$n."
     echo "Commented on issue #$n." ;;
+  ask)
+    need $# 2 2; n="$(number "$1")" || exit 1; text_file "$2"; connect
+    [ "$n" = "${SOTAI_ISSUE:-$n}" ] || fail "ask on the inception issue you work on, #$SOTAI_ISSUE."
+    comment_file "$n" "$2" || fail "could not comment on issue #$n."
+    if [ -d "${SOTAI_WORK:-}" ]; then
+      echo "Basic choices have to be decided before anything is built. The last comment on the issue lists them." > "$SOTAI_WORK/report.md"
+      echo blocked > "$SOTAI_WORK/status"
+    fi
+    echo "Asked on issue #$n. Stop now. The work goes on when the developer approves again." ;;
   create-issue)
-    need $# 2 2; text_file "$2"; connect
+    need $# 2 2; text_file "$2"; choices_settled; connect
     bash "$SOTAI/bin/check.sh" draft "$2" || fail "the issue was not created. Fix every line that starts with error, then run this again."
     create_issue "$1" "$2" construction || fail "could not create the issue. Look with \"$me issues\" whether it exists before you try again." ;;
   report-issue)
