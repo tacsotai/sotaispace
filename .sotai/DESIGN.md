@@ -35,7 +35,7 @@ For local models, start from [templates/opencode.json](templates/opencode.json),
 | normal | one step | At the start |
 | large | up to three steps, but never a review together with other work | Five sessions in a row moved on, each within a quarter of the time limit |
 
-After sessions were stopped at the limit, the size does not grow again until the model or its command changes. A review that was cut off goes on one question at a time at any size, because its answers were lost when a model kept them for the end. The questions themselves stay the same: only how they are spread changes. `.sotai/bin/run.sh --sessions` shows the size. Set `WORK_SIZE` to choose it yourself.
+After sessions were stopped at the limit, the size does not grow again until the model or its command changes. A review that was cut off goes on one question at a time at any size, because its answers were lost when a model kept them for the end. For the same reason each result is written down at once, and a question ends at half of the time limit: in a trial, one question took two hours, was answered in the conversation, and never reached the notes. The questions themselves stay the same: only how they are spread changes. `.sotai/bin/run.sh --sessions` shows the size. Set `WORK_SIZE` to choose it yourself.
 
 How long until the size fits, for each model and phase:
 
@@ -46,6 +46,8 @@ How long until the size fits, for each model and phase:
 | Less work | two sessions that were stopped, so two time limits: at least four hours |
 
 In a trial on the faster of two machines, five sessions took about an hour. `--sessions` says how many sessions are missing, and about how long they take at the pace so far. This is about the amount of work only. Whether a model builds well takes more: five issues that you merged or sent back (`RATE_MIN`).
+
+**No subagents on a local model:** a model with a health URL is told to review by itself. In a trial, a reviewer ran next to the agent that built, on a server with one slot. The server kept only one of the two conversations, so it read all of it again for each reply: 4 to 15 minutes, where it had been 10 to 20 seconds. Two sessions of two hours ended that way, without one finding. Fresh eyes come from the [check](#the-check-and-the-strong-model), which is a session of its own.
 
 **Finding the right limits:** sotaispace records how long each session takes and how it ends. `.sotai/bin/run.sh --sessions` shows it for each model and phase, and proposes a setting when two or more sessions met the same limit. It changes nothing by itself. The records stay on the machine, in `.sotai/sessions.tsv`, and hold no text from your issues or code. They count only as long as the command of the model stays the same: when you change its model or context elsewhere, such as in the model server, delete the file. Replies that met the output limit are recognized for OpenCode only, and only when it reports them.
 
