@@ -33,7 +33,7 @@ For local models, start from [templates/opencode.json](templates/opencode.json),
 |---|---|---|
 | small | one small step, or one question of a review | The measured speed is low: a long session needs more than 40 minutes. Or two sessions were stopped at the time limit |
 | normal | one step | At the start |
-| large | up to three steps, but never a review together with other work | Five sessions in a row moved on, each within a quarter of the time limit |
+| large | up to three steps, but no session reviews its own work | Five sessions in a row moved on, each within a quarter of the time limit |
 
 After sessions were stopped at the limit, the size does not grow again until the model or its command changes. A review that was cut off goes on one question at a time at any size, because its answers were lost when a model kept them for the end. For the same reason each result is written down at once, and a question ends at half of the time limit: in a trial, one question took two hours, was answered in the conversation, and never reached the notes. The questions themselves stay the same: only how they are spread changes. `.sotai/bin/run.sh --sessions` shows the size. Set `WORK_SIZE` to choose it yourself.
 
