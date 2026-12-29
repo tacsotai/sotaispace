@@ -19,6 +19,9 @@ help() {
     echo "$me create-issue \"<title>\" <file>   check the text in the file, and create a construction issue from it"
     echo "$me end-inception <number> <file>   post the closing comment on the inception issue" ;;
   esac
+  case "${1:-all}" in operation|all)
+    echo "$me report-issue \"<title>\" <file>   create an issue about a problem in production, for the developer to label" ;;
+  esac
   case "${1:-all}" in part)
     echo "$me gitignore                       add what tools create in this project to its .gitignore" ;;
   esac
@@ -35,7 +38,9 @@ help() {
     echo "$me ready                           mark it ready" ;;
   esac
   case "${1:-all}" in inception|part|construction|all)
-    echo "$me correct-issue <number> <file>   replace the text of a construction issue that sotaispace wrote. The file holds the whole new text"
+    echo "$me correct-issue <number> <file>   replace the text of a construction issue that sotaispace wrote. The file holds the whole new text" ;;
+  esac
+  case "${1:-all}" in inception|part|construction|operation|all)
     echo "$me comment <number> <file>         comment on an issue" ;;
   esac
   echo "<file> is a file you wrote before, with the text in Markdown. Never put the text itself on the command line."
@@ -140,6 +145,13 @@ case "$command" in
   create-issue)
     need $# 2 2; text_file "$2"; connect
     bash "$SOTAI/bin/check.sh" draft "$2" || fail "the issue was not created. Fix every line that starts with error, then run this again."
+    create_issue "$1" "$2" construction || fail "could not create the issue. Look with \"$me issues\" whether it exists before you try again." ;;
+  report-issue)
+    need $# 2 2; text_file "$2"; connect
+    rows="$(open_issues)" || fail "could not read the issues of $slug, so nothing was created. Try again later."
+    # A row is "#<number> <title> [<labels>]".
+    n="$(printf '%s\n' "$rows" | TITLE="$1" perl -ne 'print "$1\n" if /^#(\d+) (.*) \[[^\]]*\]$/ && lc $2 eq lc $ENV{TITLE}' | head -n 1)"
+    [ -z "$n" ] || fail "issue #$n has this title already. If there is something new, comment on it: $me comment $n <file>"
     create_issue "$1" "$2" || fail "could not create the issue. Look with \"$me issues\" whether it exists before you try again." ;;
   correct-issue)
     need $# 2 2; n="$(number "$1")" || exit 1; text_file "$2"; connect
