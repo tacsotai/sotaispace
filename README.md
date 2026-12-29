@@ -9,7 +9,7 @@ sotaispace is a workspace that moves your projects forward every day.
 
 ## Concept
 
-You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, writes down what to build, builds it, tests it on staging, checks the result against your request, corrects it, and hands you one pull request. Larger work is split into several issues first. You approve once, at the start, and review once, at the end. Then you merge, and decide what comes next. sotaispace also reports on production.
+You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, writes down what to build, builds it, tests it on staging, checks the result against your request, corrects it, and hands you one pull request. Larger work is split into several issues first. You approve once, at the start, and review once, at the end. When basic choices are open, such as the framework or where it runs, it asks you about all of them before anything is built. Then you merge, and decide what comes next. sotaispace also reports on production.
 
 The work goes through three phases, [inception](WORKFLOW.md#inception), [construction](WORKFLOW.md#construction), and [operation](WORKFLOW.md#operation), inspired by [AI-DLC](https://awslabs.github.io/aidlc-workflows/).
 
@@ -74,7 +74,7 @@ You need macOS or Linux, `git`, an agent that can run unattended, and the comman
 
 3. Open an issue in the project, and label it `inception` and `approve`.
 
-   That is all you approve. The next thing you review is the pull request.
+   That is all you approve, unless sotaispace asks you to decide basic choices first. Label the issue `approve` again to accept what it recommends, or comment before that. The next thing you review is the pull request.
 
    If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it. Until it is merged, nothing is deployed to staging.
 
