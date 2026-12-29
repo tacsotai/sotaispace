@@ -25,6 +25,36 @@ Look at the request from each of these sides, and keep only what matters for thi
 
 Use the MCP servers and web search you have. Check facts against primary sources, as the [rules about facts](AGENTS.md#facts) say, and say plainly what you could not confirm. Keep each source with its exact words in `sources.md` in the work folder; the issues need them. Mark legal and tax findings as drafts for a professional to review. Where it applies, use the [security baseline](skills/security-baseline/SKILL.md) for the security part.
 
+### Basic choices
+
+Everything is built on these choices, and changing them later means building again. So the developer makes them, not you. Settle them before you create an issue. Write `choices.md` in the work folder, with one line for each side, in this order, and with these English names:
+
+```
+- [x] Users: about 50 employees (#2)
+- [ ] Technology: the framework is open; Java is settled (README.md)
+- [x] Legal: does not matter here, no personal data is stored
+```
+
+| Side | What it settles |
+|---|---|
+| Users | Who it is for, how many users and requests, how fast that grows |
+| Business | Whether people need it, alternatives, pricing |
+| Legal | Laws for the product, the data, and payments; privacy; licenses |
+| Technology | Language, frameworks for the server and the screens, CSS, database |
+| Architecture | How the parts work together, threads, how it scales |
+| Infrastructure | Which cloud or own machines, how much CPU and memory, running costs |
+| Operation | Logs with times, monitoring, backup, errors and timeouts |
+
+`[x]` means settled: by the request, a comment of the developer, the project, or because it does not matter here. Say which. Code that exists has settled what it uses, so a change to an existing project often leaves nothing open. `[ ]` means open: the request needs the choice, and nobody has made it.
+
+- **Nothing is open:** go on.
+- **The request leaves the choices to you:** take what you would recommend, mark it `[x]`, and go on.
+- **Otherwise:** ask for all open choices at once. Write one table: the choice, two or three candidates, your recommendation, and the reason. Below it, say that approving again accepts the recommendations, and that a comment before it can change them. Post it with the command `ask`, and stop.
+
+When the developer has approved again, the comments after your question are the answer. Where they say nothing, your recommendation holds. Mark the lines `[x]`, and go on. Ask again only when the answer contradicts itself.
+
+Write into each construction issue the choices it needs. The first issue also adds all of them to the **Decisions** section of the project's `AGENTS.md`, one line for each, with the reason. Later requests follow that section.
+
 ## 3. Construction issues
 
 The prompt says how much one session can build. When the request fits in that, write one issue for all of it: one session that sees everything makes fewer mistakes where parts meet. Otherwise split the work, and create the issues in the order they should be built. When in doubt, split.
@@ -73,6 +103,6 @@ Never change a quote or a claim only to get past the check. If the source does n
 
 ## 5. Closing comment
 
-When all issues exist, comment on the inception issue: a short summary of the findings, the list of construction issues, effects on other projects, and the assumptions the developer should know about. The work goes on without an answer. Post it with the command `end-inception`, which tells sotaispace that the phase is complete. If you cannot complete the phase, use `comment` instead.
+When all issues exist, comment on the inception issue: a short summary of the findings, the list of construction issues, the basic choices from `choices.md`, effects on other projects, and the assumptions the developer should know about. The work goes on without an answer. Post it with the command `end-inception`, which tells sotaispace that the phase is complete. If you cannot complete the phase, use `comment` instead.
 
 Leave the inception issue open. Merging the pull request closes it.

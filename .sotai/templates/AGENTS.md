@@ -28,6 +28,12 @@
 - Read logs: `...`
 - Read the database (read-only account): `...`
 
+## Decisions
+
+<!-- The basic choices of the project, with the reason: users, business, legal,
+     technology, architecture, infrastructure, operation. sotaispace asks you when
+     one is open, adds a line here in a pull request, and does not ask again. -->
+
 ## Corrections
 
 <!-- sotaispace adds a line here, in a pull request, when you correct it in a way
