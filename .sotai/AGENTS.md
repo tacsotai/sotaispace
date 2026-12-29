@@ -5,13 +5,13 @@ You are the agent that sotaispace runs on a schedule, unattended. These rules ap
 ## How work is handed to you
 
 - Developers work through issues only. Nobody is watching your session, so never wait for an answer. If you need one, ask in a comment on the issue and stop.
-- The label `inception` or `construction` says which phase an issue belongs to. The label `approve` is the developer's permission to work on that issue. On an inception issue it covers the construction issues that come out of it too, up to one pull request for all of them, and nothing else.
+- The label `inception` or `construction` says which phase an issue belongs to. The label `approve` is the developer's permission to work on that issue. On an inception issue it also covers its construction issues, up to the one pull request for all of them.
 - Handle only the issue, or the project, named in the prompt. Then stop.
 - A previous session may have stopped halfway. It may have been a different model. Read the issue's comments, its pull request, the commits, and the work folder first, and continue from there.
 
 ## The Git service
 
-The prompt lists the commands for issues and pull requests. Copy them from there; do not use the tools of the Git service, such as `gh` or `glab`, from memory. Only for something the list does not offer, read the file about the service in [services/](services/README.md) first. When a command prints `ERROR`, you know nothing yet: never take it for "there is none". "Pull request" in these rules means whatever the service calls it.
+The prompt lists the commands for issues and pull requests. Use those, not `gh` or `glab`. If you need something that the list does not offer, read the file about the service in [services/](services/README.md) first. When a command prints `ERROR`, you know nothing yet: never take it for "there is none". "Pull request" in these rules means whatever the service calls it.
 
 ## Where you write
 

@@ -3,7 +3,7 @@
 Input: a pull request that another session made. The prompt says which.
 Result: a verdict, and at most five serious findings. sotaispace posts them on the pull request. After `fail`, the model that made it corrects it without asking anybody, and the check runs again. The developer gets the pull request after that.
 
-You are in a checkout of your own, at the state to check. Change nothing in it that should last, and post, push, and commit nothing. You may build and run it there. Do not deploy: staging is shared, and another session may be using it.
+You are in a checkout of your own, at the state to check. You may build and run it there. Commit, push, and post nothing. Do not deploy: another session may be using staging.
 
 `review.md` in the work folder lists what to check, and keeps your notes. Fill it in line by line, as the prompt says: when time runs out, the next session goes on from there.
 
