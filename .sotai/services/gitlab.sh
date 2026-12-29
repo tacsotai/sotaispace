@@ -92,7 +92,7 @@ pr_state() { api "/merge_requests/$1" | jq -er 'if .state == "opened" then "open
 comment_file() { api "/issues/$1/notes" -X POST -f "body=$(cat "$2")" >/dev/null; }
 comment_pr() { api "/merge_requests/$1/notes" -X POST -f "body=$(cat "$2")" >/dev/null; }
 create_issue() {
-  api "/issues" -X POST -f "title=$1" -f labels=construction -f "description=$(cat "$2")" | jq -er .web_url
+  api "/issues" -X POST -f "title=$1" ${3:+-f "labels=$3"} -f "description=$(cat "$2")" | jq -er .web_url
 }
 update_issue() { api "/issues/$1" -X PUT -f "description=$(cat "$2")" >/dev/null; }
 create_pr() {
