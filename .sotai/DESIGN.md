@@ -9,7 +9,7 @@ All settings are in `config.env`, and `config.example.env` explains each one. Th
 - A run starts every ten minutes (`RUN_EVERY`), unless one is still going on, and lasts until no model finds anything to do.
 - Within a run, every model looks for new work when it finishes a task, and every five minutes while it has none.
 - Work that stopped with an error, such as a usage limit, is tried again after an hour at the earliest. To retry at once, run `.sotai/bin/run.sh`.
-- The report on production comes once a day.
+- The report on production comes once a day. Each problem in it becomes an issue without a label, so nothing is built before the developer has read it. One that is known gets a comment instead of a second issue, and one that the developer closed stays closed. A day without a problem brings only the notification.
 
 ## Models at work
 
