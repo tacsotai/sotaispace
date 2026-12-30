@@ -39,13 +39,18 @@ address() { printf '%s\n' "$health" | sed -E 's,^([a-z]+://[^/]+).*,\1,'; }
 
 # measure: measure the model $m, unless that is done. Only while nothing else uses it.
 # The numbers are new each time, or a server that remembers a prompt would look fast.
+# It reads twice, and the second time counts: a model that was idle for a while read at a
+# third of its speed at first.
 measure() {
-  local at id numbers="" i n s read write
+  local at id numbers i n s read write turn
   [ "$health" != - ] && ! speed >/dev/null || return 0
   at="$(address)"; id="$(served "$at")" || return 0
-  for ((i = 0; i < 250; i++)); do numbers="$numbers $RANDOM"; done
-  read -r n s <<< "$(ask "$at" "$id" "Answer OK.$numbers" 1 prompt_tokens)"
-  read="$(per_second "$n" "$s")"
+  for turn in 1 2; do
+    numbers=""
+    for ((i = 0; i < 250; i++)); do numbers="$numbers $RANDOM"; done
+    read -r n s <<< "$(ask "$at" "$id" "Answer OK.$numbers" 1 prompt_tokens)"
+    read="$(per_second "$n" "$s")"
+  done
   read -r n s <<< "$(ask "$at" "$id" "Count from 1 to 500." 100 completion_tokens)"
   write="$(per_second "$n" "$s")"
   if [ -z "$read" ] || [ -z "$write" ]; then log "could not measure how fast $m is"; return; fi
