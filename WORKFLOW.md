@@ -20,10 +20,15 @@ actor A as Remote Repo A
 actor m as MCP
 
 s->>A: find issues labeled "approve" and "inception"
-loop hit: tech, marketing, legal, finance, operations, ...
+loop hit: tech, security, marketing, legal, finance, operations, ...
   note over s,A: Repository Interconnection
 
   s->>m: investigations
+  opt basic choices are open, such as the framework
+    s->>A: comment the choices with recommendations
+    s-->>d: notify
+    d->>A: decide & label "approve" again
+  end
   opt no AGENTS.md
     s->>A: create an issue "Add AGENTS.md"
   end

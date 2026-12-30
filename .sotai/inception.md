@@ -14,16 +14,9 @@ Do not change any file in the project in this phase.
 
 ## 2. Investigation
 
-Look at the request from each of these sides, and keep only what matters for this issue:
+Follow [basic-choices](skills/basic-choices/SKILL.md): it looks at the request from every side, asks the developer to decide what is open, and says where the decisions go. No construction issue can be created before that.
 
-- **Tech:** architecture, platform limits, regions, dependencies, security, running costs
-- **Marketing:** who it is for, whether they need it, alternatives, how they will find it
-- **Legal:** licenses, trademarks, privacy, terms, regulations
-- **Finance:** pricing, payments, tax, budget
-- **Operations:** deployment, monitoring, support, incidents, data retention
-- Any other side this project needs
-
-Use the MCP servers and web search you have. Check facts against primary sources, as the [rules about facts](AGENTS.md#facts) say, and say plainly what you could not confirm. Keep each source with its exact words in `sources.md` in the work folder; the issues need them. Mark legal and tax findings as drafts for a professional to review. Where it applies, use the [security baseline](skills/security-baseline/SKILL.md) for the security part.
+Check facts against primary sources, as the [rules about facts](AGENTS.md#facts) say, and say plainly what you could not confirm. Keep each source with its exact words in `sources.md` in the work folder; the issues need them. Mark legal and tax findings as drafts for a professional to review.
 
 ## 3. Construction issues
 
@@ -73,6 +66,6 @@ Never change a quote or a claim only to get past the check. If the source does n
 
 ## 5. Closing comment
 
-When all issues exist, comment on the inception issue: a short summary of the findings, the list of construction issues, effects on other projects, and the assumptions the developer should know about. The work goes on without an answer. Post it with the command `end-inception`, which tells sotaispace that the phase is complete. If you cannot complete the phase, use `comment` instead.
+When all issues exist, comment on the inception issue: a short summary of the findings, the list of construction issues, the basic choices from `choices.md`, effects on other projects, and the assumptions the developer should know about. The work goes on without an answer. Post it with the command `end-inception`, which tells sotaispace that the phase is complete. If you cannot complete the phase, use `comment` instead.
 
 Leave the inception issue open. Merging the pull request closes it.

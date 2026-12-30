@@ -30,6 +30,16 @@ title_of() {
   [ -s "$tmp/title-$1" ] && cat "$tmp/title-$1"
 }
 
+# issue_words <number>: the text of an issue and of its comments, where the developer
+# may have decided something
+issue_words() {
+  local rows when who place text
+  issue_body "$1" && rows="$(issue_comments "$1")" || return 1
+  while IFS='	' read -r when who place text; do
+    [ -z "$text" ] || comment_text "$when" "$who" "$place" "$text"
+  done <<< "$rows"
+}
+
 # says <text file> <quote>: is the quote in the text? Only letters and digits count,
 # so line breaks, HTML tags, and Markdown signs make no difference.
 says() {
@@ -68,7 +78,7 @@ check_source() {
       ;;
     http://*) finding error "use an https address: $ref"; return ;;
     \#[0-9]*)
-      if [[ ! "$ref" =~ ^#[0-9]+$ ]] || ! issue_body "${ref#\#}" > "$text" 2>/dev/null; then
+      if [[ ! "$ref" =~ ^#[0-9]+$ ]] || ! issue_words "${ref#\#}" > "$text" 2>/dev/null; then
         finding error "there is no issue $ref"; return
       fi
       ;;
@@ -150,7 +160,7 @@ check_body() {
   # A name that neither the project nor the request mentions is the writer's own
   # idea. It may be a good one, so it is no error, but the developer has to see it.
   : > "$tmp/request"
-  [ -z "$parent" ] || { title_of "$parent"; issue_body "$parent" 2>/dev/null; } > "$tmp/request"
+  [ -z "$parent" ] || { title_of "$parent"; issue_words "$parent" 2>/dev/null; } > "$tmp/request"
   for name in $(names "$body"); do
     grep -qiE "(^|[^A-Za-z0-9])$name([^A-Za-z0-9]|\$)" "$tmp/request" && continue
     git -C "$dir" grep -qiE "(^|[^A-Za-z0-9])$name([^A-Za-z0-9]|\$)" "origin/$default_branch" -- 2>/dev/null && continue

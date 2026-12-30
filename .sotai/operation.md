@@ -28,4 +28,4 @@ Before you create one, run the command behind the finding again, and look whethe
 
 The text says what happens, since when and how often, how bad it is, how to see it, and the cause if you know it. Say what is an assumption. End with the label you propose: `construction` when the fix is clear, `inception` when it needs investigation. The developer sets it.
 
-Never write a security hole into an issue: others may read it. Say in the report that there is one, and the details only below its first line.
+Never write a security hole into an issue, because others may read it. Describe it in the report, but not in the first line.
