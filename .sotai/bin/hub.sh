@@ -2,12 +2,14 @@
 # Simple commands for the Git service, the same for each one, so that a small model
 # does not have to remember gh or glab. run.sh puts the list for the phase into the
 # prompt. Merging and approving are left out on purpose: only the developer does that.
-#   hub.sh help [inception|part|construction|operation]
+#   hub.sh help [inception|helpers|part|construction|operation]
 # A part is a construction issue on the branch of its inception issue.
 set -uo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE="$(dirname "$SOTAI")"
 me="$SOTAI/bin/hub.sh"
+# shellcheck source=parts.sh
+source "$SOTAI/bin/parts.sh"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 help() {
@@ -19,6 +21,10 @@ help() {
     echo "$me ask <number> <file>             ask the developer to decide the open basic choices. Then stop"
     echo "$me create-issue \"<title>\" <file>   check the text in the file, and create a construction issue from it"
     echo "$me end-inception <number> <file>   post the closing comment on the inception issue" ;;
+  esac
+  case "${1:-all}" in helpers|all)
+    echo "$me share-parts                     let a helper write drafts of the parts in parts/. Before that, read $SOTAI/helpers.md"
+    echo "$me next-part                       which part to work on next, and its draft if there is one" ;;
   esac
   case "${1:-all}" in operation|all)
     echo "$me report-issue \"<title>\" <file>   create an issue about a problem in production, for the developer to label" ;;
@@ -123,6 +129,12 @@ choices_settled() {
   [ -z "$left" ] || fail "the issue was not created. $file needs a line \"- [x] <side>: ...\" for each of these:$left. Follow $rules."
 }
 
+# parts_folder: set parts to the folder with the parts of this session's request
+parts_folder() {
+  parts="${SOTAI_WORK:-}/parts"
+  [ -n "${SOTAI_WORK:-}" ] && [ -d "$parts" ] || fail "there is no folder $parts. Read $SOTAI/helpers.md."
+}
+
 command="${1:-help}"; [ $# -gt 0 ] && shift
 usage="$(help | grep -F -- "$me $command " | sed 's/   .*//')"
 tmp="$(mktemp -d)" || exit 1
@@ -172,7 +184,47 @@ case "$command" in
   create-issue)
     need $# 2 2; text_file "$2"; choices_settled; connect
     bash "$SOTAI/bin/check.sh" draft "$2" || fail "the issue was not created. Fix every line that starts with error, then run this again."
-    create_issue "$1" "$2" construction || fail "could not create the issue. Look with \"$me issues\" whether it exists before you try again." ;;
+    url="$(create_issue "$1" "$2" construction)" || fail "could not create the issue. Look with \"$me issues\" whether it exists before you try again."
+    echo "$url"
+    part_created "${SOTAI_WORK:-}/parts" "${url##*/}" ;;
+  share-parts)
+    need $# 0 0; parts_folder; connect
+    [ ! -s "$parts/count" ] || [ -z "$(main_part "$parts")" ] || fail "the parts are shared already. Use: $me next-part"
+    count=0
+    while [ -s "$parts/$((count + 1)).md" ]; do
+      count=$((count + 1))
+      [ "$(wc -c < "$parts/$count.md")" -le 12000 ] || fail "nothing was shared. $parts/$count.md is too long for a helper. Keep only what this part needs, in 8000 bytes."
+    done
+    [ "$count" -ge 3 ] || fail "nothing was shared. $parts needs a file for each issue: 1.md, 2.md, 3.md, and so on. With fewer than three, write the issues without a helper."
+    for f in "$parts"/[0-9]*.md; do
+      n="$(basename "$f" .md)"
+      case "$n" in *[!0-9]*) ;; *) [ "$n" -le "$count" ] || fail "nothing was shared. $parts/$((count + 1)).md is missing, or there is no text in it." ;; esac
+    done
+    # Who writes a draft has no tools, and cannot look up the right words any more.
+    wrong=""; n=1
+    while [ "$n" -le "$count" ]; do
+      found="$(bash "$SOTAI/bin/check.sh" sources "$parts/$n.md" | grep '^error:')"
+      [ -z "$found" ] || wrong="$wrong
+$parts/$n.md
+$found"
+      n=$((n + 1))
+    done
+    [ -z "$wrong" ] || fail "nothing was shared. Correct the sources in these files, then run this again:$wrong"
+    # The marks of an earlier split, when every part of it became an issue
+    rm -f "${parts:?}"/*.owner "${parts:?}"/*.draft "${parts:?}"/*.final "${parts:?}"/*.issue "${parts:?}"/*.not-* "${parts:?}/times.tsv"
+    { issue_title "$SOTAI_ISSUE" && echo && issue_body "$SOTAI_ISSUE"; } > "$parts/request.md" || fail "could not read issue #$SOTAI_ISSUE. Try again later."
+    echo "$count" > "$parts/count.new" && mv "$parts/count.new" "$parts/count" || fail "could not write to $parts."
+    echo "Shared $count parts. When you work one step at a time, stop now: sotaispace creates their issues. Otherwise take the first one: $me next-part" ;;
+  next-part)
+    need $# 0 0; parts_folder
+    [ -s "$parts/count" ] || fail "no parts are shared yet. Read $SOTAI/helpers.md."
+    n="$(main_part "$parts")" || { echo "Every part is an issue now. Go on with the next step of the plan."; exit 0; }
+    # What a helper has not finished by now is taken from it: nobody waits.
+    [ -s "$parts/$n.draft" ] || [ "$(owner "$parts" "$n")" = main ] || echo "main $(date +%s)" > "$parts/$n.owner"
+    echo "Your part is $n of $(cat "$parts/count"): $parts/$n.md"
+    if [ -s "$parts/$n.draft" ]; then echo "There is a draft. Its form and its quotes passed the check, but nobody has read it: $parts/$n.draft"
+    else echo "There is no draft. Write it yourself."; fi
+    list_parts "$parts" ;;
   report-issue)
     need $# 2 2; text_file "$2"; connect
     rows="$(open_issues)" || fail "could not read the issues of $slug, so nothing was created. Try again later."

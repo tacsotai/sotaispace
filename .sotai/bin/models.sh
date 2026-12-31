@@ -28,6 +28,9 @@ use_model() {
 # alive: does the model chosen with use_model respond?
 alive() { [ "$health" = - ] || curl -sf --max-time 5 -o /dev/null "$health"; }
 
+# address: the server of the model chosen with use_model
+address() { printf '%s\n' "$health" | sed -E 's,^([a-z]+://[^/]+).*,\1,'; }
+
 # phase_models <phase>: the models config.env names for it
 phase_models() {
   case "$1" in
@@ -58,6 +61,21 @@ lanes() {
   done | awk -F '\t' '!($1 in at) { at[$1] = ++n } { l[at[$1]] = l[at[$1]] " " $2 } END { for (i = 1; i <= n; i++) print substr(l[i], 2) }'
 }
 
+# check_helpers: a helper is asked over the address of its server, and nothing else may
+# use that server, or both lose their place there
+check_helpers() {
+  local h m at n mode health cmd
+  for h in ${HELPERS:-}; do
+    case " $MODELS " in *" $h "*) ;; *) echo "config.env: HELPERS names an unknown model: $h" >&2; return 1 ;; esac
+    use_model "$h"; at="$(address)"; n=0
+    [ "$health" != - ] || { echo "config.env: a helper needs a health URL: $h" >&2; return 1; }
+    for m in $INCEPTION_MODELS $CONSTRUCTION_MODELS $OPERATION_MODELS ${STRONG_MODEL:-} $HELPERS; do
+      use_model "$m"; [ "$(address)" != "$at" ] || n=$((n + 1))
+    done
+    [ "$n" = 1 ] || { echo "config.env: a helper needs a server of its own, and may be named only in HELPERS: $h" >&2; return 1; }
+  done
+}
+
 # check_models: every phase needs at least one model, and only defined ones
 check_models() {
   local phase v m
@@ -68,6 +86,7 @@ check_models() {
       case " $MODELS " in *" $m "*) ;; *) echo "config.env: $v names an unknown model: $m" >&2; return 1 ;; esac
     done
   done
+  check_helpers || return 1
   [[ "${ONE_ISSUE_LINES:-1000}" =~ ^[0-9]+$ ]] || { echo "config.env: ONE_ISSUE_LINES must be a number: $ONE_ISSUE_LINES" >&2; return 1; }
   case "${WORK_SIZE:-auto}" in auto|small|normal|large) ;; *) echo "config.env: WORK_SIZE must be auto, small, normal, or large: $WORK_SIZE" >&2; return 1 ;; esac
   [[ "${CHECK_ROUNDS:-3}" =~ ^[0-9]$ ]] || { echo "config.env: CHECK_ROUNDS must be a number from 0 to 9: $CHECK_ROUNDS" >&2; return 1; }

@@ -23,6 +23,33 @@ All settings are in `config.env`, and `config.example.env` explains each one. Th
 
 For local models, start from [templates/opencode.json](templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
 
+## Helpers
+
+`HELPERS` names models that write drafts of the construction issues while another model works on the same inception issue. It is empty by default. A helper needs a health URL on a server of its own, and does no other work.
+
+1. **The model that works on the issue shares the parts.** It writes one file for each construction issue, with all that is needed to write it, as [helpers.md](helpers.md) says. A program compares every quote with its source, and refuses the parts until all are right.
+2. **It takes the parts from the first to the last**, because later issues need the numbers of earlier ones.
+3. **The helper takes them from the last backwards**, and only a part whose draft will be ready before the other model gets there. sotaispace estimates that from the measured speeds, and from the time that earlier parts of the request took.
+4. **Nobody waits.** What a helper has not finished when its part is needed is dropped. When a helper stops, the other model goes on alone.
+
+**Without tools:** a helper gets one text and sends one back. It sees no file and runs no command. The program checks the answer, and sends the errors back, at most twice. A `step` model writes its own parts, and corrects those of the helper, in the same way, and the program creates the issues. A session with tools gets only what failed. A `whole` model does this work in its session.
+
+What the trials showed, with nine issues of one request and a model of 35B:
+
+| Who wrote, and how | Issues | Minutes for each |
+|---|---|---|
+| The faster machine, in sessions with tools | 3 in five hours, one of them spent on the parts | 133 for the first, then 20 to 30. The fourth was not ready after 50 |
+| The same without tools | 4, then one failed | 14 to 18 |
+| The slower machine without tools, from sources that were checked before | all 9 in two and a half hours | 13 to 24 |
+| The same machine, correcting two drafts of a helper | both | 11 and 13 |
+
+- **Tools were the slow part, not the machine.** With them the model read the same rules, sources, and scripts again, even when a finished draft lay there.
+- **Sources have to be right before the writing starts.** The parts of the first trial mixed quotes with notes of the model's own. The writer quoted the notes as if the request said them, and two issues failed. From checked sources, eight of nine passed at once.
+- **Thinking needs a limit** (`HELPER_THINKS`). Without one, a model thought for 19 minutes and had no room left for the text. The limit is known to work with llama.cpp.
+- **The program checks form and quotes, not sense.** Among the nine issues, one left out a dependency, and one named a database function that does not take the type of its key. A draft that kept personal data off staging, and copied the backup of production there, was corrected and still said both. The review at the end of the phase has to find such things.
+
+Not measured yet: two helpers at once, and helpers for construction or operation.
+
 ## Time and output limits
 
 **The first limit:** with `SESSION_TIMEOUT=auto`, sotaispace measures how fast a local model reads and writes before its first work, in a minute or two, and sets the time for a session from that: from two to six hours. It measures again when the server has another model loaded. Set a number to choose the time yourself.
@@ -114,6 +141,7 @@ So the end is checked, not believed: sotaispace looks whether the pull request o
 ├── operation.md
 ├── final-check.md       # how a pull request is checked against the request
 ├── steps.md             # how small models work, one step at a time
+├── helpers.md           # how a model shares the issues of one request with a helper
 ├── skills/              # know-how the rules call for: review, tests, security, ...
 ├── hooks/               # refuse what the rules forbid
 ├── generated.txt        # what the tools of each language create, and nobody commits
@@ -121,6 +149,6 @@ So the end is checked, not believed: sotaispace looks whether the pull request o
 ├── mcp.json             # MCP servers for Claude Code
 ├── bin/                 # run, schedule, check, add, install, uninstall
 ├── services/            # GitHub, GitLab, and how to add another
-├── templates/           # AGENTS.md for your project, test-cases.yaml, opencode.json
+├── templates/           # AGENTS.md for your project, test-cases.yaml, opencode.json, the question for a draft
 └── work/                # test cases, reports, and agent logs (not committed)
 ```

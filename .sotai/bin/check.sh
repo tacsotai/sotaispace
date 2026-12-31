@@ -2,6 +2,7 @@
 # Check construction issues against facts a program can look up: the lines sotaispace
 # reads, the issues they name, and whether every quoted source really says it.
 #   check.sh draft <file>         an issue that is not created yet
+#   check.sh sources <file>       only the sources, in a file that is no issue yet
 #   check.sh inception <number>   the open construction issues of an inception issue,
 #                                 except those the developer approved already
 # Run it in the project's folder. It prints one line for each finding:
@@ -13,7 +14,7 @@ set -uo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE="$(dirname "$SOTAI")"
 dir="${SOTAI_DIR:-$PWD}"
-usage() { echo "usage: $0 draft <file> | inception <number>" >&2; exit 2; }
+usage() { echo "usage: $0 draft <file> | sources <file> | inception <number>" >&2; exit 2; }
 [ $# -eq 2 ] || usage
 # shellcheck source=settings.sh
 source "$SOTAI/bin/settings.sh"
@@ -95,6 +96,18 @@ check_source() {
     || finding error "$ref does not say: \"$quote\". Open it again. Quote its exact words, correct the claim, or move the claim to Assumptions"
 }
 
+# check_sources <file>: every line below Sources:
+check_sources() {
+  local line
+  if [ "$(grep -c '^Sources:$' "$1")" != 1 ]; then
+    finding error "it needs one line that says exactly Sources: and below it the sources, one for each line"
+  else
+    sed '1,/^Sources:$/d' "$1" | awk '/^[[:space:]]*$/ { if (seen) exit; next } { seen = 1; print }' > "$tmp/sources"
+    [ -s "$tmp/sources" ] || finding error "there is nothing below Sources:"
+    while IFS= read -r line; do check_source "$line"; done < "$tmp/sources"
+  fi
+}
+
 # default_ref <repository>: its default branch, as fetched last
 default_ref() {
   if [ "$1" = "$dir" ]; then echo "origin/$default_branch"
@@ -149,13 +162,7 @@ check_body() {
     else finding error "there is no issue #$n"; fi
   done
 
-  if [ "$(grep -c '^Sources:$' "$body")" != 1 ]; then
-    finding error "it needs one line that says exactly Sources: and below it the sources, one for each line"
-  else
-    sed '1,/^Sources:$/d' "$body" | awk '/^[[:space:]]*$/ { if (seen) exit; next } { seen = 1; print }' > "$tmp/sources"
-    [ -s "$tmp/sources" ] || finding error "there is nothing below Sources:"
-    while IFS= read -r line; do check_source "$line"; done < "$tmp/sources"
-  fi
+  check_sources "$body"
 
   # A name that neither the project nor the request mentions is the writer's own
   # idea. It may be a good one, so it is no error, but the developer has to see it.
@@ -174,6 +181,10 @@ case "$1" in
   draft)
     [ -s "$2" ] || { echo "No such draft: $2" >&2; exit 2; }
     label=""; check_body "$2" "" ""
+    ;;
+  sources)
+    [ -s "$2" ] || { echo "No such file: $2" >&2; exit 2; }
+    label=""; tr -d '\r' < "$2" > "$tmp/body"; check_sources "$tmp/body"
     ;;
   inception)
     [[ "$2" =~ ^[0-9]+$ ]] || usage

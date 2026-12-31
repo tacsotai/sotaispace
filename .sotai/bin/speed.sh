@@ -35,7 +35,6 @@ speed() {
   [ "$health" != - ] && id="$(served "$(address)")" || return 1
   awk -F '\t' -v m="$m" -v id="$(command_id) $id" '$2 == m && $3 == id { r = $4; w = $5 } END { if (!r) exit 1; print r, w }' "$SPEEDS" 2>/dev/null
 }
-address() { printf '%s\n' "$health" | sed -E 's,^([a-z]+://[^/]+).*,\1,'; }
 
 # measure: measure the model $m, unless that is done. Only while nothing else uses it.
 # The numbers are new each time, or a server that remembers a prompt would look fast.
