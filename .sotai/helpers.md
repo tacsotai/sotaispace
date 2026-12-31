@@ -11,10 +11,10 @@ When you have decided how to split the request, and it becomes three issues or m
    - what has to be built, and what "Done when" has to check
    - what other issues expect from this one, and what it can expect from them, with their titles, never as "issue 5": the numbers do not exist yet. Use the same names for tables, fields, pages, and settings everywhere
    - rules that hold for every issue, such as security. Repeat them in each file
-   - the facts it needs, each with its address and exact words from `sources.md`
    - the unusual cases from the [corner checklist](skills/corner-checklist/SKILL.md) that fit, and no others
+   - at the end the line `Sources:`, and below it one line for each fact, in the form that [Inception](inception.md#3-construction-issues) shows, with exact words from `sources.md`. `choices.md` and `sources.md` themselves are no sources
 2. Keep each file under 8000 bytes.
-3. Run the command `share-parts`. From then on, do not change these files.
+3. Run the command `share-parts`. It compares every quote with its page, file, or issue, and says what to correct: whoever writes the draft cannot look anything up. When the parts are shared, do not change these files any more.
 
 ## Take one part after the other
 

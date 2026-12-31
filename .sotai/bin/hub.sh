@@ -200,6 +200,16 @@ case "$command" in
       n="$(basename "$f" .md)"
       case "$n" in *[!0-9]*) ;; *) [ "$n" -le "$count" ] || fail "nothing was shared. $parts/$((count + 1)).md is missing, or there is no text in it." ;; esac
     done
+    # Who writes a draft has no tools, and cannot look up the right words any more.
+    wrong=""; n=1
+    while [ "$n" -le "$count" ]; do
+      found="$(bash "$SOTAI/bin/check.sh" sources "$parts/$n.md" | grep '^error:')"
+      [ -z "$found" ] || wrong="$wrong
+$parts/$n.md
+$found"
+      n=$((n + 1))
+    done
+    [ -z "$wrong" ] || fail "nothing was shared. Correct the sources in these files, then run this again:$wrong"
     # The marks of an earlier split, when every part of it became an issue
     rm -f "${parts:?}"/*.owner "${parts:?}"/*.draft "${parts:?}"/*.final "${parts:?}"/*.issue "${parts:?}"/*.not-* "${parts:?}/times.tsv"
     { issue_title "$SOTAI_ISSUE" && echo && issue_body "$SOTAI_ISSUE"; } > "$parts/request.md" || fail "could not read issue #$SOTAI_ISSUE. Try again later."
