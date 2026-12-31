@@ -28,6 +28,9 @@ use_model() {
 # alive: does the model chosen with use_model respond?
 alive() { [ "$health" = - ] || curl -sf --max-time 5 -o /dev/null "$health"; }
 
+# address: the server of the model chosen with use_model
+address() { printf '%s\n' "$health" | sed -E 's,^([a-z]+://[^/]+).*,\1,'; }
+
 # phase_models <phase>: the models config.env names for it
 phase_models() {
   case "$1" in
