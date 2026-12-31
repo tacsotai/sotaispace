@@ -27,10 +27,15 @@ If the file is there already and names the same commit, an earlier session was c
 
 ## Construction issues
 
+"No finding" needs proof: the number of the issue and its exact words. When no issue says it, it is not settled, and that is a finding. Do not fill the gap in your mind; whoever builds it will fill it differently.
+
 - Can somebody build each one without guessing? Can a test or a command check every "Done when"? "Fast" cannot be checked; "under 200 ms for 95% of requests" can.
 - Do they cover the whole request, with nothing left out, doubled, or contradicting? Hold every assumption against the words of the request: does it fill a gap, or change what was asked?
 - Are the corners settled, as the [corner checklist](../corner-checklist/SKILL.md) asks?
 - Does each thing a user can do have an issue that builds its logic, one that builds its screen or command, and one that connects them?
+- Does it still work when it is used? Take each thing that is stored, and follow it through all issues: it is created, changed, cancelled or deleted, and then somebody does the same again. For each step, quote the words that make it work. Then take each rule that forbids something, such as "unique", "once", or "at most": does it still count what was cancelled or deleted?
+- How would somebody attack it? Take each way in: every page, form, link, and API. Try to come before the real user, to be somebody else, to guess, and to repeat it a thousand times. For each try, quote the "Done when" that stops it. "Out of scope" stops nobody.
+- Where do personal data and secrets go? List every place they are written or copied to: database, logs, messages, backups, test systems. For each place, quote the words that allow them there and protect them. Compare them with what the issues say about that place elsewhere.
 - Are the dependencies real, complete, and without a circle?
 - Does each claim have a source that really says it? `check.sh` only confirms that the quoted words exist. Open the source, and ask whether they support the claim. Are assumptions marked as assumptions?
 - Is every technology and service in the issue named by the project, or marked as a proposal? Look for "the default", "as the README says", and the like, and read the README again.

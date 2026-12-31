@@ -73,6 +73,8 @@ As long as another model may still do the work, that one gets it. `.sotai/bin/ru
 
 When the strong model is away, such as at its usage limit, the pull request waits for it, and the developer is told once a day. **Serious** is a wrong result, or a problem that a normal user would meet. Everything smaller is left out, so that it does not cost another round.
 
+**Proof for "no finding":** in the review of construction issues, a model has to quote the words that settle a question. In a trial, nine issues held three serious problems. A local model reviewed them with a question for each of the three, looked at the right places, and passed them all the same: it filled the gaps with what it expected. Once it had to quote, it found all three, in two runs of two. Each run answered only these three questions and took almost two and a half hours, so the review takes longer than before. How well this works on other issues is not measured yet.
+
 ## Facts
 
 Models, small ones above all, state things that are not true: a service the README never chose, an option that does not exist. sotaispace works against that in two ways.
