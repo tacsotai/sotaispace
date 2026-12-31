@@ -19,7 +19,8 @@ Sources:
 ```
 
 - Quote only words that stand below, with the address that stands there. `#NUMBER` is the request: quote it only from the section "The request".
-- The numbers of the other issues are not known yet: name them by their title, never as "issue 5", and write no line "Depends on:".
+- "All issues of this request" lists the other issues. Name one by its number, such as #7, or by its title when it has no number yet. Never name it "part 5" or "issue 5".
+- When issues that have a number must be built before this one, end the text with an empty line and a line like `Depends on: #7, #8`, without anything else in it. Otherwise leave that line out.
 - Settle the unusual cases named in your part. Add another one only when a user is likely to meet it.
 - Read "What", "Done when", and "Assumptions" once more against each other: none may break another one.
 - Build nothing that your part does not ask for. Short is better than complete in every detail.

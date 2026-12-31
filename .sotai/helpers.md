@@ -1,6 +1,6 @@
 # Work with a helper
 
-The drafts of the construction issues are written without tools: by another model while you work, or by you between two sessions. Who writes sees no file, and gets only the request, `choices.md`, and the one file you write for the issue. What is not in there is missing in the draft.
+Another model, the helper, writes drafts of the construction issues while you work. It sees no file, and gets only the request, `choices.md`, the titles of all issues, and the one file you write for the issue. What is not in there is missing in the draft. When you work one step at a time, you get no more than that either: between two sessions, sotaispace lets you write or correct each issue from it, without tools, and creates the issue.
 
 ## Share the parts
 
@@ -18,7 +18,7 @@ When you have decided how to split the request, and it becomes three issues or m
 
 ## Take one part after the other
 
-For each issue, one step of the plan: "Create the issue of the next part".
+When you work one step at a time, this is a single step of the plan: "Create the issues of all parts". sotaispace has done it before your session, except for a part that failed. When you handle an issue in one session, you do all of it.
 
 1. Run the command `next-part`. It says which part is yours now. Never begin another one: the helper may be writing it.
 2. If it names a draft, read it against the file of the part, and correct it: remove what nobody asked for, and settle what contradicts itself or other issues. Do not look up its facts again: the program compared the quotes with their pages. If there is no draft, write it yourself from the file of the part.

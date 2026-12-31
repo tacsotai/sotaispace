@@ -11,6 +11,7 @@
 #   <n>.owner    who writes it, and since when (seconds). "main" is the model that works
 #                on the inception issue. It never waits: what is not ready, it takes
 #   <n>.draft    the draft, which passed the check
+#   <n>.final    the text of the issue, when the program lets the main model write it
 #   <n>.issue    the number of the issue that was created from it
 #   <n>.not-<m>  <m> could not write it
 #   times.tsv    who wrote a part, and how many seconds it took. For main, until it was an issue
@@ -68,6 +69,17 @@ choose_part() {
     before=$((before + 1))
   done
   [ "$last" != 0 ] && [ "$3" -lt $(($4 * in_front)) ] && echo "$last"
+}
+
+# list_parts <parts>: every part with its title, and its number when it is an issue
+list_parts() {
+  local n=1 count number; count="$(cat "$1/count" 2>/dev/null)" || return 0
+  while [ "$n" -le "$count" ]; do
+    number="$(cat "$1/$n.issue" 2>/dev/null)"
+    if [ -n "$number" ]; then number="issue #$number"; else number="no number yet"; fi
+    echo "- Part $n, $number: $(head -n 1 "$1/$n.md" | sed 's/^#* *//')"
+    n=$((n + 1))
+  done
 }
 
 # take_part <parts> <n> <who>: fails when somebody else was faster

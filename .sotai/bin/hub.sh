@@ -201,10 +201,10 @@ case "$command" in
       case "$n" in *[!0-9]*) ;; *) [ "$n" -le "$count" ] || fail "nothing was shared. $parts/$((count + 1)).md is missing, or there is no text in it." ;; esac
     done
     # The marks of an earlier split, when every part of it became an issue
-    rm -f "${parts:?}"/*.owner "${parts:?}"/*.draft "${parts:?}"/*.issue "${parts:?}"/*.not-* "${parts:?}/times.tsv"
+    rm -f "${parts:?}"/*.owner "${parts:?}"/*.draft "${parts:?}"/*.final "${parts:?}"/*.issue "${parts:?}"/*.not-* "${parts:?}/times.tsv"
     { issue_title "$SOTAI_ISSUE" && echo && issue_body "$SOTAI_ISSUE"; } > "$parts/request.md" || fail "could not read issue #$SOTAI_ISSUE. Try again later."
     echo "$count" > "$parts/count.new" && mv "$parts/count.new" "$parts/count" || fail "could not write to $parts."
-    echo "Shared $count parts. Take the first one: $me next-part" ;;
+    echo "Shared $count parts. When you work one step at a time, stop now: sotaispace creates their issues. Otherwise take the first one: $me next-part" ;;
   next-part)
     need $# 0 0; parts_folder
     [ -s "$parts/count" ] || fail "no parts are shared yet. Read $SOTAI/helpers.md."
@@ -214,10 +214,7 @@ case "$command" in
     echo "Your part is $n of $(cat "$parts/count"): $parts/$n.md"
     if [ -s "$parts/$n.draft" ]; then echo "There is a draft. Its form and its quotes passed the check, but nobody has read it: $parts/$n.draft"
     else echo "There is no draft. Write it yourself."; fi
-    for f in "$parts"/*.issue; do
-      [ -s "$f" ] || continue
-      f="$(basename "$f" .issue)"; echo "Part $f is issue #$(cat "$parts/$f.issue"): $(head -n 1 "$parts/$f.md" | sed 's/^#* *//')"
-    done | sort -k 2,2n ;;
+    list_parts "$parts" ;;
   report-issue)
     need $# 2 2; text_file "$2"; connect
     rows="$(open_issues)" || fail "could not read the issues of $slug, so nothing was created. Try again later."

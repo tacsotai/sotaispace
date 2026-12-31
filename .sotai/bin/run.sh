@@ -531,6 +531,7 @@ run_task() {
     n=$((n + 1)); before="$(progress)"; rm -f "$work/status"
     echo "=== $(date '+%F %T') $m, session $n" >> "$work/agent.log"
     size="$(($(wc -c < "$work/agent.log")))"; start="$(date +%s)"
+    [ "$phase" != inception ] || [ "$mode" != step ] || own_parts "$id"
     run_session "$phase" "$task"; rc=$?
     status="$(cat "$work/status" 2>/dev/null | tr -d '[:space:]')"
     finished "$phase" "$id" "$status"; ended=$?
@@ -1180,26 +1181,63 @@ help_with() {
   else log "$name: part $n of #$2 was needed before the draft was ready"; fi
 }
 
+# own_parts <inception issue>: before a session of a model that works step by step, turn
+# its parts into issues, one after the other. The model writes, or corrects the draft of a
+# helper, in the same way as a helper: without tools. With tools, a small model reads the
+# same rules and facts again and again. What fails here is left to the session.
+own_parts() {
+  local parts="$work/parts" n s time rc=0 title
+  s="$(speed)" && time="$(part_time /dev/null - $s "$HELPER_READS" "$HELPER_WRITES")" || return 0
+  ! has_helper || echo "$m" > "$work/main"
+  while n="$(main_part "$parts")" && [ ! -e "$parts/$n.not-main" ]; do
+    if [ -e "$parts/$n.draft" ]; then log "$slug: corrects the draft of part $n of #$1"
+    else
+      [ "$(owner "$parts" "$n")" = main ] || echo "main $(date +%s)" > "$parts/$n.owner"
+      log "$slug: writes part $n of #$1, in about $((time / 60)) minutes"
+    fi
+    echo "$slug: inception $1" > "$LOCK/doing/$lane"
+    write_draft "$parts" "$n" "$1" "$((time * 2))" main; rc=$?
+    rm -f "$LOCK/doing/$lane"
+    if [ "$rc" != 0 ]; then
+      log "$slug: part $n of #$1 is left to a session: $(tail -n 1 "$parts/$n.log" 2>/dev/null)"
+      # A server that is gone says nothing about the part.
+      ! alive || touch "$parts/$n.not-main"
+      return
+    fi
+    title="$(head -n 1 "$parts/$n.md" | sed 's/^#* *//')"
+    (cd "$dir" && SOTAI_DIR="$dir" SOTAI_WORK="$work" SOTAI_ISSUE="$1" \
+      bash "$SOTAI/bin/hub.sh" create-issue "$title" "$parts/$n.final") > "$parts/$n.log" 2>&1 </dev/null \
+      || { log "$slug: could not create the issue of part $n of #$1: $(tail -n 1 "$parts/$n.log")"; return; }
+    log "$slug: part $n of #$1 is issue #$(cat "$parts/$n.issue" 2>/dev/null)"
+  done
+}
+
 # write_draft <parts> <n> <inception issue> <seconds> <owner>: ask the model $m for the
-# text, and let it correct what the check finds, twice. Fails when that is not enough, when
-# the time is over, or when the part has another owner now.
+# text, and let it correct what the check finds, twice. A helper writes <n>.draft. The main
+# model writes <n>.final, from the draft if there is one. Fails when that is not enough,
+# when the time is over, or when the part has another owner now.
 write_draft() {
-  local at="$1/$2" parts="$1" n="$2" until=$(($(date +%s) + $4)) who="$5" try said id rc
+  local at="$1/$2" parts="$1" n="$2" until=$(($(date +%s) + $4)) who="$5" try said id rc to=draft
+  [ "$who" != main ] || to=final
   id="$(served "$(address)")" || { echo "the server did not say which model it has" > "$at.log"; return 1; }
   : > "$at.log"
   { sed "s/#NUMBER/#$3/g" "$SOTAI/templates/draft.md"
     printf '\n# The request, issue #%s\n\n' "$3"; cat "$parts/request.md"
     printf '\n# What was decided\n\n'; cat "$parts/../choices.md" 2>/dev/null
-    printf '\n# Your part\n\n'; cat "$at.md"; } > "$at.said-1"
+    printf '\n# All issues of this request\n\n'; list_parts "$parts"
+    printf '\n# Your part\n\n'; cat "$at.md"
+    if [ "$to" = final ] && [ -s "$at.draft" ]; then
+      printf '\n# A draft\n\nAnother model wrote this. Compare it with your part, correct it, and reply with the whole text.\nRemove what nobody asked for, and settle what contradicts itself or another issue.\n\n'; cat "$at.draft"
+    fi; } > "$at.said-1"
   said=("$at.said-1")
   for try in 1 2 3; do
     rc=$((until - $(date +%s))); [ "$rc" -gt 0 ] || { echo "the time was over" >> "$at.log"; return 1; }
-    perl "$SOTAI/bin/text.pl" ask "$id" 16000 "${said[@]}" > "$at.ask" 2>> "$at.log" || return 1
+    perl "$SOTAI/bin/text.pl" ask "$id" "$HELPER_WRITES" "${said[@]}" > "$at.ask" 2>> "$at.log" || return 1
     curl -sf --max-time "$rc" -H 'Content-Type: application/json' \
       --data-binary "@$at.ask" -o "$at.reply" "$(address)/v1/chat/completions" </dev/null &
     session=$!
     while kill -0 "$session" 2>/dev/null; do
-      [ "$(owner "$parts" "$n")" = "$who" ] || kill "$session" 2>/dev/null
+      [ "$to" = final ] || [ "$(owner "$parts" "$n")" = "$who" ] || kill "$session" 2>/dev/null
       sleep 1
     done
     { wait "$session"; rc=$?; } 2>/dev/null
@@ -1209,8 +1247,8 @@ write_draft() {
     # Some models put a sentence in front of the text.
     perl -0777 -pe 's/\A.*?(?=^Inception: #)//ms' "$at.said-$((try * 2))" > "$at.text"
     if (cd "$dir" && SOTAI_DIR="$dir" bash "$SOTAI/bin/check.sh" draft "$at.text") > "$at.check" 2>&1; then
-      [ "$(owner "$parts" "$n")" = "$who" ] || return 1
-      mv "$at.text" "$at.draft"; return
+      [ "$to" = final ] || [ "$(owner "$parts" "$n")" = "$who" ] || return 1
+      mv "$at.text" "$at.$to"; return
     fi
     { echo "The check of your text says:"; echo; cat "$at.check"; echo
       echo "Correct every error, and reply with the whole text again."; } > "$at.said-$((try * 2 + 1))"
