@@ -19,6 +19,9 @@
 # What a part takes, in tokens. A helper answers once and corrects once. The other model
 # starts sessions, reads rules, and creates the issue. Both as in the trials.
 HELPER_READS=7000; HELPER_WRITES=16000
+# Without a limit, a small model may think until nothing is left to write with.
+# To correct what the check found takes less.
+HELPER_THINKS=6000; CORRECTION_THINKS=1500
 MAIN_READS=90000; MAIN_WRITES=30000
 
 # open_parts <parts>: those that nobody has begun, first to last

@@ -1217,7 +1217,7 @@ own_parts() {
 # model writes <n>.final, from the draft if there is one. Fails when that is not enough,
 # when the time is over, or when the part has another owner now.
 write_draft() {
-  local at="$1/$2" parts="$1" n="$2" until=$(($(date +%s) + $4)) who="$5" try said id rc to=draft
+  local at="$1/$2" parts="$1" n="$2" until=$(($(date +%s) + $4)) who="$5" try said id rc to=draft think="$HELPER_THINKS"
   [ "$who" != main ] || to=final
   id="$(served "$(address)")" || { echo "the server did not say which model it has" > "$at.log"; return 1; }
   : > "$at.log"
@@ -1232,7 +1232,7 @@ write_draft() {
   said=("$at.said-1")
   for try in 1 2 3; do
     rc=$((until - $(date +%s))); [ "$rc" -gt 0 ] || { echo "the time was over" >> "$at.log"; return 1; }
-    perl "$SOTAI/bin/text.pl" ask "$id" "$HELPER_WRITES" "${said[@]}" > "$at.ask" 2>> "$at.log" || return 1
+    perl "$SOTAI/bin/text.pl" ask "$id" "$HELPER_WRITES" "$think" "${said[@]}" > "$at.ask" 2>> "$at.log" || return 1
     curl -sf --max-time "$rc" -H 'Content-Type: application/json' \
       --data-binary "@$at.ask" -o "$at.reply" "$(address)/v1/chat/completions" </dev/null &
     session=$!
@@ -1252,7 +1252,7 @@ write_draft() {
     fi
     { echo "The check of your text says:"; echo; cat "$at.check"; echo
       echo "Correct every error, and reply with the whole text again."; } > "$at.said-$((try * 2 + 1))"
-    said=("${said[@]}" "$at.said-$((try * 2))" "$at.said-$((try * 2 + 1))")
+    said=("${said[@]}" "$at.said-$((try * 2))" "$at.said-$((try * 2 + 1))"); think="$CORRECTION_THINKS"
   done
   echo "the check found errors three times" >> "$at.log"; return 1
 }
