@@ -37,6 +37,8 @@ source "$SOTAI/bin/results.sh"
 source "$SOTAI/bin/sessions.sh"
 # shellcheck source=speed.sh
 source "$SOTAI/bin/speed.sh"
+# shellcheck source=parts.sh
+source "$SOTAI/bin/parts.sh"
 check_models || exit 1
 # Dates in logs and reports follow the schedule's time zone.
 [ -n "${TIMEZONE:-}" ] && export TZ="$TIMEZONE"
@@ -288,7 +290,7 @@ alone_rule() {
 
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
-  local prompt asked why open="" ended_with commands="$1" part=0 limit
+  local prompt asked why open="" ended_with commands="$1" part=0 limit i
   limit="$(session_limit)"
   [ "$1" = construction ] && [ "$on" != "$id" ] && { part=1; commands=part; }
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
@@ -310,6 +312,12 @@ $(alone_rule "$1")"
 The issues you created did not pass the check. Fix every error in $work/check.txt first, even if the plan is complete."
   [ "$1" = inception ] && prompt="$prompt
 $(size_rule)"
+  if [ "$1" = inception ] && has_helper; then
+    echo "$m" > "$work/main"
+    prompt="$prompt
+A helper can write drafts of the construction issues while you work. When you split the request into three issues or more, read $SOTAI/helpers.md before the first draft, and follow it."
+    commands="$commands helpers"
+  fi
   if [ "$part" = 1 ]; then
     prompt="$prompt
 This issue is one part of inception issue #$on. All its parts are built on the branch sotai/$on. Do section 1 and 2 of the construction rules for this issue only, then use the command built. Do not deploy, and open no pull request: that comes after the last part."
@@ -354,7 +362,7 @@ Other projects in the workspace:
 ${others:-none}
 
 Use these commands for issues and pull requests. They know the project and need no other options:
-$(bash "$SOTAI/bin/hub.sh" help "$commands")"
+$(for i in $commands; do bash "$SOTAI/bin/hub.sh" help "$i"; done | awk '!seen[$0]++')"
   [ "$1" != final-check ] || prompt="$prompt
 
 Begin with $work/review.md. It has one open line for each thing to check. Take the first open line, check only that, and write the answer into the file with your tools before you look at the next one: \"- [x]\", then the finding or what you tried, in a few words for each finding. A line with [x] is done: do not check it again. When no line is open, write $work/report.md and $work/status, and stop."
@@ -379,6 +387,15 @@ Begin with $work/review.md. It has one open line for each thing to check. Take t
   session=""; rm -f "$LOCK/doing/${lane:-model}"
   [ "$ended_with" != 142 ] || log "$slug: the session was stopped at its time limit of $((limit / 60)) minutes"
   return "$ended_with"
+}
+
+# has_helper: is there one that can write drafts for this inception issue, or did one
+# begin? The parts it did not finish are waiting for the model then.
+has_helper() {
+  local h mode health cmd
+  [ ! -s "$work/parts/count" ] || return 0
+  for h in ${HELPERS:-}; do use_model "$h"; ! alive || return 0; done
+  return 1
 }
 
 # progress: changes when there is a new commit, the checklist moves, or a review notes more
@@ -1116,6 +1133,92 @@ run_lane() {
   done
 }
 
+# run_helper <model>: write drafts for the inception issues that other models work on,
+# until the run ends. It takes no other work, and the run does not wait for it.
+run_helper() {
+  local m="$1" f at n id name dir mode health cmd did
+  lane="$m"; use_model "$m"
+  # What a run that was stopped left behind
+  for f in "$SOTAI/work"/*/inception-*/parts/*.owner; do
+    [ "$(cut -d ' ' -f 1 "$f" 2>/dev/null)" != "$m" ] || rm -f "$f"
+  done
+  while kill -0 $$ 2>/dev/null; do
+    did=0
+    for f in "$LOCK/projects"/*/task; do
+      [ -s "$f" ] || continue
+      name="$(basename "$(dirname "$f")")"; dir="$WORKSPACE/$name"
+      read -r n id at < "$f" || continue
+      at="$SOTAI/work/$name/inception-$id"
+      [ "$n" = inception ] && [ -n "$(open_parts "$at/parts")" ] && alive || continue
+      [ "${SESSION_TIMEOUT:-auto}" != auto ] || measure
+      help_with "$at" "$id" && did=1
+    done
+    [ "$did" = 0 ] || continue
+    # In the background, so that a signal to stop reaches the helper at once.
+    sleep 5 & session=$!
+    wait "$session"; session=""
+  done
+}
+
+# help_with <work folder> <inception issue>: one draft. Fails when there is no part that
+# is worth beginning.
+help_with() {
+  local parts="$1/parts" n main mine theirs s
+  main="$(cat "$1/main" 2>/dev/null)"
+  s="$(speed)" || return 1
+  mine="$(part_time "$parts" "$m" $s "$HELPER_READS" "$HELPER_WRITES")" || return 1
+  s="$(m="$main"; use_model "$m" 2>/dev/null; speed)" || s="0 0"
+  theirs="$(part_time "$parts" main $s "$MAIN_READS" "$MAIN_WRITES")" || return 1
+  n="$(choose_part "$parts" "$m" "$mine" "$theirs")" && take_part "$parts" "$n" "$m" || return 1
+  log "$name: writes a draft of part $n of #$2, in about $((mine / 60)) minutes"
+  if write_draft "$parts" "$n" "$2" "$((mine * 2))" "$m"; then
+    keep_time "$parts" "$n" "$m"
+    log "$name: the draft of part $n of #$2 is ready"
+  elif [ "$(owner "$parts" "$n")" = "$m" ]; then
+    touch "$parts/$n.not-$m"; rm -f "${parts:?}/$n.owner"
+    log "$name: no draft of part $n of #$2: $(tail -n 1 "$parts/$n.log" 2>/dev/null)"
+  else log "$name: part $n of #$2 was needed before the draft was ready"; fi
+}
+
+# write_draft <parts> <n> <inception issue> <seconds> <owner>: ask the model $m for the
+# text, and let it correct what the check finds, twice. Fails when that is not enough, when
+# the time is over, or when the part has another owner now.
+write_draft() {
+  local at="$1/$2" parts="$1" n="$2" until=$(($(date +%s) + $4)) who="$5" try said id rc
+  id="$(served "$(address)")" || { echo "the server did not say which model it has" > "$at.log"; return 1; }
+  : > "$at.log"
+  { sed "s/#NUMBER/#$3/g" "$SOTAI/templates/draft.md"
+    printf '\n# The request, issue #%s\n\n' "$3"; cat "$parts/request.md"
+    printf '\n# What was decided\n\n'; cat "$parts/../choices.md" 2>/dev/null
+    printf '\n# Your part\n\n'; cat "$at.md"; } > "$at.said-1"
+  said=("$at.said-1")
+  for try in 1 2 3; do
+    rc=$((until - $(date +%s))); [ "$rc" -gt 0 ] || { echo "the time was over" >> "$at.log"; return 1; }
+    perl "$SOTAI/bin/text.pl" ask "$id" 16000 "${said[@]}" > "$at.ask" 2>> "$at.log" || return 1
+    curl -sf --max-time "$rc" -H 'Content-Type: application/json' \
+      --data-binary "@$at.ask" -o "$at.reply" "$(address)/v1/chat/completions" </dev/null &
+    session=$!
+    while kill -0 "$session" 2>/dev/null; do
+      [ "$(owner "$parts" "$n")" = "$who" ] || kill "$session" 2>/dev/null
+      sleep 1
+    done
+    { wait "$session"; rc=$?; } 2>/dev/null
+    session=""
+    [ "$rc" = 0 ] || { echo "the server gave no answer in time (curl $rc)" >> "$at.log"; return 1; }
+    perl "$SOTAI/bin/text.pl" answer < "$at.reply" 2>> "$at.log" > "$at.said-$((try * 2))" || return 1
+    # Some models put a sentence in front of the text.
+    perl -0777 -pe 's/\A.*?(?=^Inception: #)//ms' "$at.said-$((try * 2))" > "$at.text"
+    if (cd "$dir" && SOTAI_DIR="$dir" bash "$SOTAI/bin/check.sh" draft "$at.text") > "$at.check" 2>&1; then
+      [ "$(owner "$parts" "$n")" = "$who" ] || return 1
+      mv "$at.text" "$at.draft"; return
+    fi
+    { echo "The check of your text says:"; echo; cat "$at.check"; echo
+      echo "Correct every error, and reply with the whole text again."; } > "$at.said-$((try * 2 + 1))"
+    said=("${said[@]}" "$at.said-$((try * 2))" "$at.said-$((try * 2 + 1))")
+  done
+  echo "the check found errors three times" >> "$at.log"; return 1
+}
+
 find_projects
 for wanted in "$@"; do
   printf '%s' "$projects" | cut -f 1 | grep -qxF -- "${wanted%/}" || log "no such project: $wanted"
@@ -1126,7 +1229,7 @@ if [ "$DRY" = 1 ]; then
   exit
 fi
 
-pids=""; count=0
+pids=""; helping=""; count=0
 # stop <exit code>: end the sessions, and say what they were working on. The next run
 # goes on with the same step. A lane may be in a command that takes minutes, such as a
 # question to a model, and ends after it. Do not wait for that: launchd and systemd
@@ -1136,7 +1239,7 @@ stop() {
   trap '' INT TERM
   doing="$(cat "$LOCK/doing"/* 2>/dev/null | awk '{ printf "%s%s", s, $0; s = ", " }')"
   log "stopped${doing:+ while working on $doing}"
-  kill $pids 2>/dev/null
+  kill $pids $helping 2>/dev/null
   while [ "$i" -lt 10 ] && kill -0 $pids 2>/dev/null; do sleep 1; i=$((i + 1)); done
   exit "$1"
 }
@@ -1150,6 +1253,13 @@ while read -r models <&5; do
   ) &
   pids="$pids $!"; count=$((count + 1))
 done 5<<< "$(lanes)"
+for m in ${HELPERS:-}; do
+  (
+    trap '[ -z "$session" ] || kill "$session" 2>/dev/null; exit 143' TERM
+    run_helper "$m"
+  ) &
+  helping="$helping $!"
+done
 # all_idle: did every lane find nothing to do, and know the latest news?
 all_idle() { [ "$(cat "$LOCK/idle"/* 2>/dev/null | grep -cxF -e gone -e "$(cat "$LOCK/news")")" -ge "$count" ]; }
 # The run ends when all lanes are idle at the same time, and none is about to take over.
@@ -1160,5 +1270,6 @@ while :; do
   all_idle && break
   rm -f "$LOCK/stop"
 done
-wait
+[ -z "$helping" ] || kill $helping 2>/dev/null
+wait 2>/dev/null
 log "finished"
