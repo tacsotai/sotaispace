@@ -184,7 +184,8 @@ case "$command" in
     need $# 2 2; n="$(number "$1")" || exit 1; text_file "$2"; connect
     parent="${SOTAI_BRANCH#sotai/}"; parent="${parent:-${SOTAI_ISSUE:-}}"
     old="$(issue_body "$n")" && state="$(issue_state "$n")" || fail "could not read issue #$n. Try again later."
-    [ -n "$parent" ] && [ "$state" = open ] && printf '%s\n' "$old" | tr -d '\r' | grep -qx "Inception: #$parent" \
+    # Not grep -q: it stops at the first match, and a long text in the pipe fails then.
+    [ -n "$parent" ] && [ "$state" = open ] && printf '%s\n' "$old" | tr -d '\r' | grep -x "Inception: #$parent" >/dev/null \
       || fail "#$n is not an open construction issue of the inception issue you work on. Comment on it instead."
     grep -qx "Inception: #$parent" "$2" || fail "the text must keep the line: Inception: #$parent"
     bash "$SOTAI/bin/check.sh" draft "$2" || fail "the issue was not changed. Fix every line that starts with error, then run this again."
