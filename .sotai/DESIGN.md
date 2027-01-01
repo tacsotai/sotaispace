@@ -21,7 +21,7 @@ All settings are in `config.env`, and `config.example.env` explains each one. Th
 
 ## Local models
 
-`install.sh local` asks the server for its model, and writes the `model` line in `config.env` and the settings of OpenCode in `.sotai/opencode.json`, from [templates/opencode.json](templates/opencode.json). OpenCode reads that file in addition to your own settings. To change the model later, change it in both: a name that OpenCode does not know ends every session with "Model unavailable". Give Ollama a context length of at least 32768 (`OLLAMA_CONTEXT_LENGTH`), or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
+`install.sh local` asks the server for its model, and writes the `model` line in `config.env` and the settings of OpenCode in `.sotai/opencode.json`, from [templates/opencode.json](templates/opencode.json). OpenCode reads that file in addition to your own settings. To change the model later, change it in both: a name that OpenCode does not know ends every session with "Model unavailable". `OPENCODE_CONFIG=.sotai/opencode.json opencode models --standalone` prints the names it knows. Give Ollama a context length of at least 32768 (`OLLAMA_CONTEXT_LENGTH`), or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
 
 ## Helpers
 
@@ -117,7 +117,6 @@ Models, small ones above all, state things that are not true: a service the READ
 | [Cloudflare](https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/), [Microsoft Learn](https://learn.microsoft.com/training/support/mcp), [AWS](https://awslabs.github.io/mcp/servers/aws-knowledge-mcp-server) | Their own documentation | off |
 
 - They work without an account, within limits. Turn on only those your projects need, by removing `"disabled": true`: each one takes up context.
-- `opencode mcp list` shows whether they are connected.
 - Searches go to these companies. The agent is told to keep private code and names out of them, but nothing enforces that. Remove the servers if that is not acceptable.
 
 **A check** compares every construction issue with the facts before the inception phase can end. Each claim needs a source with its exact words, and `.sotai/bin/check.sh` opens the file or the page and looks for them. It also checks the dependencies and the issue numbers. An error goes back to the agent, and nothing is built before it is fixed. What the check cannot decide, such as a product your project does not name, is listed in a comment on the inception issue. The work goes on meanwhile: if you do not agree, remove `approve` and say so there. The check confirms that a source says the words, not that the conclusion is right. That stays with you.
