@@ -29,7 +29,9 @@
       "gh issue * --add-label approve*": "deny",
       "glab mr merge*": "deny",
       "glab mr accept*": "deny",
-      "glab issue * --label approve*": "deny"
+      "glab issue * --label approve*": "deny",
+      "curl *pulls/*/merge*": "deny",
+      "curl *issues/*/labels*": "deny"
     }
   }
 }

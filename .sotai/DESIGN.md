@@ -124,6 +124,13 @@ Models, small ones above all, state things that are not true: a service the READ
 
 Small models understand an issue once they see it, but they remember tools such as `gh` only vaguely. One took a mistyped command for "there are no comments". So the prompt gives every agent a short list of commands from `.sotai/bin/hub.sh`, the same for every Git service, such as `issue 3`, `pr 11`, and `answer <file>`. Each one reads everything at once, says plainly when it could not, and checks what a program can check. Merging and approving are not among them. This costs a few lines of context, where an MCP server for the service costs thousands.
 
+Trials with a Forgejo 15 server showed what its service file has to watch for:
+
+- A list of issues filtered by a label that the project does not have comes back unfiltered. An issue would look approved. So the file looks at the labels itself.
+- The people an issue can be assigned to are those who can push, but in an organization also some who can only read. There, only an administrator of the project may ask what somebody else can do, so the token has to be from one.
+- A token that can write to the repository can also merge. What stops the agent is an account of its own that is not an administrator, and a protected default branch that names who may merge. Forgejo then refuses the merge, and the change of that rule. In an organization this does not work, because of the point above.
+- The token is in `~/.config/sotaispace/`, readable only by you, and Git reads it from there. The clone does not hold it.
+
 ## Noticing progress
 
 sotaispace takes a new commit or a change in the checklist as progress. A `step` model that shows none for three sessions (`STALL_STEPS`) hands the work over. A `whole` model that is stopped at the time limit goes on in a new session, at most five in all, and hands over in the same way. That misses empty commits, and steps checked off without work.
@@ -148,7 +155,7 @@ So the end is checked, not believed: sotaispace looks whether the pull request o
 ├── config.example.env   # settings; your copy is config.env
 ├── mcp.json             # MCP servers for Claude Code
 ├── bin/                 # run, schedule, check, add, install, uninstall
-├── services/            # GitHub, GitLab, and how to add another
+├── services/            # GitHub, GitLab, Forgejo, and how to add another
 ├── templates/           # AGENTS.md for your project, test-cases.yaml, opencode.json, the question for a draft
 └── work/                # test cases, reports, and agent logs (not committed)
 ```
