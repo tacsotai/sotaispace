@@ -11,11 +11,16 @@ SPEEDS="$SOTAI/speeds.tsv"
 SESSION_READS=60000
 SESSION_WRITES=20000
 
+# model_ids <address>: the models on this server, one on each line
+model_ids() {
+  curl -sf --max-time 10 "$1/v1/models" | grep -oE '"id" *: *"[^"]+"' | sed 's/.*"\([^"]*\)"$/\1/' | sort -u
+}
+
 # served <address>: the model on this server. Fails when there is none or more than
 # one, or when the server does not have the OpenAI API, as most servers do.
 served() {
   local ids
-  ids="$(curl -sf --max-time 10 "$1/v1/models" | grep -oE '"id" *: *"[^"]+"' | sed 's/.*"\([^"]*\)"$/\1/' | sort -u)"
+  ids="$(model_ids "$1")"
   [ -n "$ids" ] && [ "$(printf '%s\n' "$ids" | wc -l)" -eq 1 ] && echo "$ids"
 }
 

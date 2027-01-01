@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # Create config.env and schedule the runs (launchd on macOS, systemd on Linux).
+#   install.sh                              with Claude Code
+#   install.sh local [<server> [<model>]]   with a local model, through OpenCode. The
+#     server is http://127.0.0.1:11434 (Ollama) unless you name another one with the
+#     OpenAI API. The model can be left out when the server has only one.
 # Changes to the schedule in config.env take effect without running it again.
 set -euo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,16 +13,62 @@ for cmd in git curl perl openssl; do
   command -v "$cmd" >/dev/null || { echo "Missing command: $cmd" >&2; exit 1; }
 done
 
+# local_model [<server> [<model>]]: set server and model, or say what is missing
+local_model() {
+  local ids
+  server="${1:-http://127.0.0.1:11434}"; server="${server%/}"; server="${server%/v1}"; model="${2:-}"
+  [[ "$server" =~ ^https?://[A-Za-z0-9.:_-]+$ ]] || { echo "Not the address of a server: $server" >&2; return 1; }
+  ids="$(model_ids "$server")" || true
+  [ -n "$ids" ] || { echo "No model at $server. Start the server and load a model first." >&2; return 1; }
+  if [ -z "$model" ] && [ "$(printf '%s\n' "$ids" | wc -l)" -eq 1 ]; then model="$ids"; fi
+  if ! printf '%s\n' "$ids" | grep -qxF -- "$model"; then
+    echo "Name one of the models at $server: $0 local $server <model>" >&2
+    printf '%s\n' "$ids" | sed 's/^/  /' >&2
+    return 1
+  fi
+  [[ "$model" =~ ^[A-Za-z0-9._:/@+-]+$ ]] || { echo "Cannot use a model with this name: $model" >&2; return 1; }
+}
+
+case "${1:-}" in
+  '') ;;
+  local)
+    [ ! -f "$SOTAI/config.env" ] \
+      || { echo "$SOTAI/config.env is there already. Change the models in it, or move it away first." >&2; exit 1; }
+    # shellcheck source=speed.sh
+    source "$SOTAI/bin/speed.sh"
+    shift; local_model "$@" || exit 1
+    ;;
+  *) echo "usage: $0 [local [<server> [<model>]]]" >&2; exit 1 ;;
+esac
+
+created=""
 if [ ! -f "$SOTAI/config.env" ]; then
-  sed "s/^NTFY_TOPIC=.*/NTFY_TOPIC=\"sotai-$(openssl rand -hex 12)\"/" "$SOTAI/config.example.env" > "$SOTAI/config.env"
+  created=yes
+  settings="s/^NTFY_TOPIC=.*/NTFY_TOPIC=\"sotai-$(openssl rand -hex 12)\"/"
+  if [ -n "${model:-}" ]; then
+    sed -e "s,http://127.0.0.1:11434/v1,$server/v1," -e "s,\"qwen3.8:latest\": {[^}]*},\"$model\": { \"name\": \"$model\" }," \
+      -e 's/This machine (Ollama)/Local/' "$SOTAI/templates/opencode.json" > "$SOTAI/opencode.json"
+    settings="$settings
+s,^# model local .*,model local step $server/v1/models opencode run --standalone --auto --model local/$model\\
+export OPENCODE_CONFIG=\"\$SOTAI/opencode.json\","
+    for phase in INCEPTION CONSTRUCTION OPERATION; do settings="$settings
+s/^${phase}_MODELS=.*/${phase}_MODELS=\"local\"/"; done
+  fi
+  sed "$settings" "$SOTAI/config.example.env" > "$SOTAI/config.env"
   chmod 600 "$SOTAI/config.env"
 fi
 # shellcheck source=settings.sh
 source "$SOTAI/bin/settings.sh"
 check_models
-for m in $MODELS; do
+# shellcheck disable=SC2086
+for m in $(printf '%s\n' $INCEPTION_MODELS $CONSTRUCTION_MODELS $OPERATION_MODELS ${STRONG_MODEL:-} | sort -u); do
   use_model "$m"
-  command -v "${cmd[0]}" >/dev/null || { echo "Missing command for the model $m: ${cmd[0]} (see .sotai/config.env)" >&2; exit 1; }
+  if ! command -v "${cmd[0]}" >/dev/null; then
+    echo "Missing command for the model $m: ${cmd[0]} (see .sotai/config.env)" >&2
+    # Settings that were just made must not stand in the way of another choice.
+    [ -z "$created" ] || { rm -f "$SOTAI/config.env"; echo "Install it, or use a local model: $0 local" >&2; }
+    exit 1
+  fi
   alive || echo "Note: the model $m does not respond now ($health)"
 done
 printf 'export PATH=%q\n' "$PATH" > "$SOTAI/path.env"

@@ -21,7 +21,7 @@ All settings are in `config.env`, and `config.example.env` explains each one. Th
 
 ## Local models
 
-For local models, start from [templates/opencode.json](templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
+`install.sh local` asks the server for its model, and writes the `model` line in `config.env` and the settings of OpenCode in `.sotai/opencode.json`, from [templates/opencode.json](templates/opencode.json). OpenCode reads that file in addition to your own settings. To change the model later, change it in both: a name that OpenCode does not know ends every session with "Model unavailable". Give Ollama a context length of at least 32768 (`OLLAMA_CONTEXT_LENGTH`), or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
 
 ## Helpers
 
