@@ -260,7 +260,7 @@ size_rule() {
 # notes_rule: how to answer one question of a review, so that a session that is cut off
 # leaves what it found. A long conversation is shortened as well, and forgets it.
 notes_rule() {
-  echo "After each thing you try, add a line below the question at once: what you tried and what came out. Lines that are there already come from an earlier session: do not try those things again. When you tried what matters most, or after $(($(session_limit) / 120)) minutes at the latest, make the line \"- [x]\", with the finding and what you did not try. Do not check lines with [x] again."
+  echo "After each thing you try, add a line below the question at once: what you tried and what came out. Lines that are there already come from an earlier session: do not try those things again. When you tried what matters most, or after $(($(first_limit) / 120)) minutes at the latest, make the line \"- [x]\", with the finding and what you did not try. Do not check lines with [x] again."
 }
 
 # step_rule <phase>: how much of the plan this session does. A review that was cut off
@@ -291,7 +291,7 @@ alone_rule() {
 # run_session <phase> <task>: one session of the model chosen with use_model
 run_session() {
   local prompt asked why open="" ended_with commands="$1" part=0 limit i
-  limit="$(session_limit)"
+  limit="$(session_limit "$1")"
   [ "$1" = construction ] && [ "$on" != "$id" ] && { part=1; commands=part; }
   prompt="Read $SOTAI/AGENTS.md and $SOTAI/$1.md, and follow them."
   # The pull request of a first round is open, but the agent did not say it is done.

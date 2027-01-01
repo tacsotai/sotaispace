@@ -54,14 +54,15 @@ measure() {
   write="$(per_second "$n" "$s")"
   if [ -z "$read" ] || [ -z "$write" ]; then log "could not measure how fast $m is"; return; fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$m" "$(command_id) $id" "$read" "$write" >> "$SPEEDS"
-  log "$m reads $read and writes $write tokens per second. Its sessions may take $(session_limit) seconds"
+  log "$m reads $read and writes $write tokens per second. Its sessions may take $(first_limit) seconds"
 }
 per_second() { awk -v n="$1" -v s="$2" 'BEGIN { if (n > 0 && s > 0) printf "%.1f", n / s }'; }
 
-# session_limit: how many seconds a session of the model $m may take. With
+# first_limit: how many seconds a session of the model $m may take. With
 # SESSION_TIMEOUT=auto, twice what a long session needs at its speed, in half hours,
-# from two to six hours. Two hours when the speed is not known.
-session_limit() {
+# from two to six hours. Two hours when the speed is not known. session_limit in
+# sessions.sh fits it to what the sessions show.
+first_limit() {
   local s
   [ "${SESSION_TIMEOUT:-auto}" = auto ] || { echo "$SESSION_TIMEOUT"; return; }
   s="$(speed)" || { echo 7200; return; }

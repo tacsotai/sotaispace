@@ -36,7 +36,7 @@ work_size() {
   local s
   [ "${WORK_SIZE:-auto}" = auto ] || { echo "$WORK_SIZE"; return; }
   s="$(speed)" || s="0 0"
-  { cat "$SESSIONS" 2>/dev/null; :; } | awk -F '\t' -v m="$m" -v p="$1" -v id="$(command_id)" -v limit="$(session_limit)" \
+  { cat "$SESSIONS" 2>/dev/null; :; } | awk -F '\t' -v m="$m" -v p="$1" -v id="$(command_id)" -v limit="$(first_limit)" \
       -v r="${s% *}" -v w="${s#* }" -v reads="$SESSION_READS" -v writes="$SESSION_WRITES" '
     BEGIN { size = 2; if (r > 0 && w > 0 && reads / r + writes / w > 2400) { size = 1; fixed = 1 } }
     $3 != m || $6 != p || $4 != id { next }
@@ -45,6 +45,30 @@ work_size() {
     { quick = 0 }
     END { split("small normal large", name, " "); print name[size] }'
 }
+
+# fitted_limit <phase>: how many seconds a session of the model $m may take, and then the
+# sessions that say so. With SESSION_TIMEOUT=auto, two in a row that were stopped while
+# they were getting on make it half as long again, up to six hours: what comes after has
+# to read everything again. Two in a row with nothing to show take one such step back.
+# Only sessions that had the time of now count. A "step" model gets smaller work first.
+fitted_limit() {
+  local first
+  first="$(first_limit)"
+  if [ "${SESSION_TIMEOUT:-auto}" != auto ] || { [ "${mode:-}" = step ] && [ "$(work_size "$1")" != small ]; }; then
+    echo "$first"; return
+  fi
+  { cat "$SESSIONS" 2>/dev/null; :; } | awk -F '\t' -v m="$m" -v p="$1" -v id="$(command_id)" -v first="$first" '
+    function at(n, s) { s = first; while (n-- > 0) s = int((s * 1.5 + 1799) / 1800) * 1800; return s > 21600 ? 21600 : s }
+    BEGIN { now = first + 0 }
+    $3 != m || $6 != p || $4 != id { next }
+    $9 != "timeout" { late = lost = 0; next }
+    $2 < now - 60 { next }
+    { one = $5 " #" $7 " session " $8 }
+    $10 == "moved" { lost = 0; if (++late == 2) { late = 0; if (now < 21600) { now = at(++step); why[step] = last ", " one } } last = one; next }
+    { late = 0; if (++lost == 2) { lost = 0; if (step > 0) now = at(--step) } }
+    END { print now, (step > 0 ? why[step] : "") }'
+}
+session_limit() { local s; s="$(fitted_limit "$1")"; echo "${s%% *}"; }
 
 # was_cut_off <phase> <issue>: was a session on this issue stopped at the time limit?
 was_cut_off() {
@@ -66,7 +90,7 @@ size_basis() {
 # show_sessions: for the developer, what the latest sessions of each model show, and
 # which settings they speak for. It changes nothing.
 show_sessions() {
-  local m p id rows mode health cmd
+  local m p id rows limit mode health cmd
   [ -s "$SESSIONS" ] || { echo "There are no records of sessions yet."; return; }
   while IFS='	' read -r m p; do
     case " $MODELS " in *" $m "*) ;; *) continue ;; esac
@@ -83,6 +107,9 @@ show_sessions() {
         print "  ended: " out (still ? " (" still " without progress)" : "")
       }'
     propose "$p" <<< "$rows"
+    limit="$(fitted_limit "$p")"
+    [ "${limit#* }" = "$limit" ] || [ -z "${limit#* }" ] \
+      || echo "  Time for one session: $((${limit%% *} / 60)) minutes, at first $(($(first_limit) / 60)). It ran out while it was getting on: ${limit#* }"
     [ "$mode" != step ] || echo "  Work for one session: $(work_size "$p"), $(size_basis <<< "$rows")"
   done <<< "$(cut -f 3,6 "$SESSIONS" | sort -u)"
 }
@@ -90,13 +117,13 @@ show_sessions() {
 # propose <phase>: what the records of the model $m on standard input, oldest first, speak for. One
 # session may be chance, so it takes two.
 propose() {
-  awk -F '\t' -v limit="$(session_limit)" '
+  awk -F '\t' -v limit="$(session_limit "$1")" -v auto="$([ "${SESSION_TIMEOUT:-auto}" != auto ] || echo 1)" '
     function add(list) { return list (list ? ", " : "") $5 " #" $7 " session " $8 }
     $9 == "timeout" && $10 == "moved" { late++; lates = add(lates) }
     $9 == "timeout" && $10 == "still" { lost++; losts = add(losts) }
     $11 > 0 { cut++; cuts = add(cuts) }
     END {
-      if (late > 1) print "  Proposal: SESSION_TIMEOUT=" limit * 1.5 ", now " limit ". It ran out of time while it was getting on: " lates
+      if (late > 1 && !auto) print "  Proposal: SESSION_TIMEOUT=" limit * 1.5 ", now " limit ". It ran out of time while it was getting on: " lates
       if (lost > 1) print "  Proposal: smaller steps, or another model for this phase. It ran out of time and had nothing to show: " losts
       if (cut > 1) print "  Proposal: a limit for thinking in the model server, or a higher output limit. Replies were cut off: " cuts
     }'
