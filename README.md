@@ -120,6 +120,18 @@ OPERATION_MODELS="local"
 STRONG_MODEL="claude"   # checks its work, and takes over what is beyond it
 ```
 
+A local model is set in two files, and its name has to be the same in both:
+
+```
+.sotai/config.env      INCEPTION_MODELS="local"
+                         └─ model local ... opencode run ... --model local/<model>
+.sotai/opencode.json                                                 │
+                         provider "local": address of the server ────┘
+                                           and its models
+```
+
+`install.sh local` writes both. OpenCode also reads your own `~/.config/opencode/opencode.json`, so the provider can be there instead.
+
 - **A local model** works in small steps, or at once when it is good enough for that. [DESIGN.md](.sotai/DESIGN.md#local-models) says what it needs.
 - **The strong model** checks every pull request against your request before you get it, and takes over what the others cannot do.
 - **Staying local:** list only local models and leave `STRONG_MODEL` empty, and no code goes to a cloud model. The local model then does the check itself, in a new session, and the pull request says so. It finds less, so look more closely. Your Git service, notifications, and web searches still use the internet.
