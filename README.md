@@ -131,9 +131,10 @@ sotaispace recognizes the service from each project's `origin`, so one workspace
 |---|---|
 | GitHub | [`gh`](https://cli.github.com/) |
 | GitLab | [`glab`](https://gitlab.com/gitlab-org/cli) and `jq`. New: not yet tried on a real project |
+| [Forgejo](https://forgejo.org/) | `curl`, `jq`, and an access token. New: not yet tried on a real project |
 | Others | A few small files, described in [.sotai/services/](.sotai/services/README.md) |
 
-For a server of your own, add a line such as `git_service git.example.com gitlab` to `.sotai/config.env`. On GitLab, read "merge request" wherever this page says "pull request".
+For a server of your own, add a line such as `git_service git.example.com gitlab` to `.sotai/config.env`. Forgejo always needs one, and `add.sh` says how to log in. On GitLab, read "merge request" wherever this page says "pull request".
 
 ## Notifications
 
