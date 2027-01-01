@@ -19,8 +19,9 @@ END
     ------) ;;
     *) echo "Others can read your token. Run: chmod 600 \"$token_file\"" >&2; return 1 ;;
   esac
-  # A token that may not read its user gets another answer than a wrong one.
-  code="$(call "$server/api/v1/user" -o /dev/null -w '%{http_code}' 2>/dev/null)"
+  # A token that may not read its user gets another answer than a wrong one. Both make
+  # curl fail, and add.sh stops at the first command that fails.
+  code="$(call "$server/api/v1/user" -o /dev/null -w '%{http_code}' 2>/dev/null)" || true
   case "$code" in
     401) echo "$host does not accept the token in $token_file. Create a new one." >&2; return 1 ;;
     000|'') echo "Cannot reach $server" >&2; return 1 ;;
