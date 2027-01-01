@@ -10,6 +10,10 @@ All settings are in `config.env`, and `config.example.env` explains each one. Th
 - Within a run, every model looks for new work when it finishes a task, and every five minutes while it has none.
 - Work that stopped with an error, such as a usage limit, is tried again after an hour at the earliest. To retry at once, run `.sotai/bin/run.sh`.
 - The report on production comes once a day. Each problem in it becomes an issue without a label, so nothing is built before the developer has read it. One that is known gets a comment instead of a second issue, and one that the developer closed stays closed. A day without a problem brings only the notification.
+- A change to the schedule takes effect within a minute, and any other change at the next run. `.sotai/bin/schedule.sh --show` checks the settings and prints the next start.
+- If the machine was asleep or off, or another run was still going, it starts as soon as it can.
+- Short intervals call your Git service often, and its limit is shared with everything else you do there. With many projects, use `5m` or more.
+- On a Mac, a run keeps the machine from idle sleep. To keep it awake between runs too, turn that on in its energy settings. A laptop sleeps when somebody closes the lid, and continues when it is open again.
 
 ## Models at work
 
