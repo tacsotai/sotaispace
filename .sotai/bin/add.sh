@@ -12,7 +12,12 @@ source "$SOTAI/bin/settings.sh"
 wanted="$1"
 case "$wanted" in *:*) ;; *) wanted="https://github.com/$wanted" ;; esac
 parse_remote "$wanted" \
-  || { echo "Unknown Git service: $1 (name its server with git_service in .sotai/config.env)" >&2; exit 1; }
+  || { cat >&2 <<END
+Unknown Git service: $1
+For a server of your own, name it first, with gitlab or forgejo at the end, such as:
+  echo 'git_service https://git.example.com forgejo' >> "$SOTAI/config.env"
+END
+  exit 1; }
 use_service
 service_login
 service_open || { echo "Cannot read $host/$slug" >&2; exit 1; }
