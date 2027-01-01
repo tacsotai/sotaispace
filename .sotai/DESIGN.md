@@ -52,7 +52,9 @@ Not measured yet: two helpers at once, and helpers for construction or operation
 
 ## Time and output limits
 
-**The first limit:** with `SESSION_TIMEOUT=auto`, sotaispace measures how fast a local model reads and writes before its first work, in a minute or two, and sets the time for a session from that: from two to six hours. It measures again when the server has another model loaded. Set a number to choose the time yourself.
+**The first limit:** with `SESSION_TIMEOUT=auto`, sotaispace measures how fast a local model reads and writes before its first work, in a minute or two, and sets the time for a session from that: from two to six hours. It measures again when the server has another model loaded.
+
+**More time when it is needed:** two sessions in a row of a model in one phase that were stopped while they were getting on make the limit half as long again, up to six hours. Each new session reads the issue and the files again, which took about 20 minutes of two hours in a trial. Two in a row that had nothing to show take one such step back. A `step` model gets smaller work first. Set a number to choose the time yourself.
 
 **How much one session does:** with `WORK_SIZE=auto`, a `step` model gets work that fits its machine, for each phase.
 
@@ -78,7 +80,7 @@ In a trial on the faster of two machines, five sessions took about an hour. `--s
 
 **Long files in parts:** the [rules](AGENTS.md#where-you-write) ask for at most about 100 lines with each call. In trials on two machines, a model tried to write a whole file in one reply, met the limit of 8192 tokens, and lost all of it: 14 minutes on the faster machine. On the slower one, the session ended with an error after three such replies.
 
-**Finding the right limits:** sotaispace records how long each session takes and how it ends. `.sotai/bin/run.sh --sessions` shows it for each model and phase, and proposes a setting when two or more sessions met the same limit. It changes nothing by itself. The records stay on the machine, in `.sotai/sessions.tsv`, and hold no text from your issues or code. They count only as long as the command of the model stays the same: when you change its model or context elsewhere, such as in the model server, delete the file. Replies that met the output limit are recognized for OpenCode only, and only when it reports them.
+**Finding the right limits:** sotaispace records how long each session takes and how it ends. `.sotai/bin/run.sh --sessions` shows it for each model and phase, names the sessions that changed the time limit, and proposes a setting when two or more sessions met the same other limit. Only the time limit and the amount of work change by themselves, and not when you set `SESSION_TIMEOUT` or `WORK_SIZE`. The records stay on the machine, in `.sotai/sessions.tsv`, and hold no text from your issues or code. They count only as long as the command of the model stays the same: when you change its model or context elsewhere, such as in the model server, delete the file. Replies that met the output limit are recognized for OpenCode only, and only when it reports them.
 
 ## The check and the strong model
 
