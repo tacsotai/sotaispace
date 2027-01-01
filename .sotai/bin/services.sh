@@ -1,18 +1,39 @@
 # Which Git service a project is on. Sourced through settings.sh.
 # Everything a service does differently is in services/<name>.sh.
 SERVICES=" github.com=github gitlab.com=gitlab "
+PLAIN_HTTP=" "
 
-# git_service <host> <name>: called from config.env for a server of your own.
+# git_service <host> <name>: called from config.env for a server of your own. The host
+# can have a port. Only http:// in front of it allows a connection without encryption.
 git_service() {
-  if [ $# -ne 2 ] || [ ! -f "$SOTAI/services/$2.sh" ]; then
+  local server="${1:-}"
+  server="${server#http://}"; server="${server#https://}"; server="${server%/}"
+  case "$server" in ''|*/*|*[[:space:]=]*) server="" ;; esac
+  if [ $# -ne 2 ] || [ -z "$server" ] || [ ! -f "$SOTAI/services/$2.sh" ]; then
     echo "config.env: wrong git_service line: git_service $*" >&2; exit 1
   fi
-  SERVICES=" $1=$2$SERVICES"
+  SERVICES=" $server=$2$SERVICES"
+  case "$1" in http://*) PLAIN_HTTP="$PLAIN_HTTP$server " ;; esac
+}
+
+# known_host <name> [ssh]: set host and service from the servers in config.env. An SSH
+# address has a port of its own, so there only the name of the server has to match.
+known_host() {
+  local pair
+  for pair in $SERVICES; do
+    [ "${pair%%=*}" = "$1" ] && { host="$1"; service="${pair#*=}"; return 0; }
+  done
+  [ "${2:-}" = ssh ] || return 1
+  for pair in $SERVICES; do
+    pair="${pair%%=*} ${pair#*=}"
+    [ "${pair%%[: ]*}" = "$1" ] && { host="${pair% *}"; service="${pair#* }"; return 0; }
+  done
+  return 1
 }
 
 # parse_remote <url>: set host, slug (owner/repo), and service
 parse_remote() {
-  local url="$1" ssh=0 pair
+  local url="$1" ssh=0
   case "$url" in
     https://*|http://*) url="${url#*://}"; host="${url%%/*}"; host="${host##*@}"; slug="${url#*/}" ;;
     ssh://*) url="${url#ssh://}"; host="${url%%/*}"; host="${host##*@}"; host="${host%%:*}"; slug="${url#*/}"; ssh=1 ;;
@@ -24,13 +45,12 @@ parse_remote() {
   case "$slug" in */*) ;; *) return 1 ;; esac
   # The host can be an alias from ~/.ssh/config.
   if [ "$ssh" = 1 ]; then
+    known_host "$host" ssh && return 0
     host="$(ssh -G "$host" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')"
     case "$host" in ssh.github.com) host=github.com ;; altssh.gitlab.com) host=gitlab.com ;; esac
+    known_host "$host" ssh; return
   fi
-  for pair in $SERVICES; do
-    [ "${pair%%=*}" = "$host" ] && { service="${pair#*=}"; return 0; }
-  done
-  return 1
+  known_host "$host"
 }
 
 # find_remote <folder>: parse its origin, as written or with git's url.insteadOf applied
