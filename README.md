@@ -53,32 +53,47 @@ d->>A: create "inception" issues & label "approve"
 
 ## Getting started
 
-You need macOS or Linux, `git`, an agent that can run unattended, and the command of your [Git service](#git-services), logged in. For GitHub that is [`gh`](https://cli.github.com/).
+You need macOS or Linux, `git`, and [`gh`](https://cli.github.com/), logged in. For a project that is not on GitHub, see [Git services](#git-services).
 
-1. Clone sotaispace and install the schedule.
+1. Install sotaispace, with one of two agents.
 
    ```bash
    git clone https://github.com/tacsotai/sotaispace.git
    cd sotaispace
+   ```
+
+   With [Claude Code](https://claude.com/claude-code), logged in:
+
+   ```bash
    .sotai/bin/install.sh
    ```
 
-   This creates `.sotai/config.env` and prints a notification topic. Subscribe to it in the [ntfy](https://ntfy.sh/) app, or [choose another way](#notifications).
+   Or with a local model, through [OpenCode](https://opencode.ai/). Start the model server first, and give the model [enough context](.sotai/DESIGN.md#local-models):
+
+   ```bash
+   .sotai/bin/install.sh local                          # Ollama on this machine
+   .sotai/bin/install.sh local http://127.0.0.1:8080    # another server with the OpenAI API
+   ```
+
+   This starts the schedule, and prints a topic for notifications. Subscribe to it in the [ntfy](https://ntfy.sh/) app, or [choose another way](#notifications).
 
 2. Add a project. This clones it into the workspace and creates the three labels in its repository.
 
    ```bash
-   .sotai/bin/add.sh <owner>/<repo>      # GitHub
-   .sotai/bin/add.sh <repository URL>    # any service
+   .sotai/bin/add.sh <owner>/<repo>
    ```
 
-3. Open an issue in the project, and label it `inception` and `approve`.
+3. Open an issue in the project, and label it `inception` and `approve`. Work starts within ten minutes. To start it now:
 
-   That is all you approve, unless sotaispace asks you to decide basic choices first. Label the issue `approve` again to accept what it recommends, or comment before that. The next thing you review is the pull request.
+   ```bash
+   .sotai/bin/run.sh
+   ```
 
-   If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it. Until it is merged, nothing is deployed to staging.
+That is all you approve, unless sotaispace asks you to decide basic choices first. Label the issue `approve` again to accept what it recommends, or comment before that. The next thing you review is the pull request.
 
-To start without waiting for the schedule, run `.sotai/bin/run.sh`. With `--dry-run` it only shows what it would do. To remove the schedule, run `.sotai/bin/uninstall.sh`.
+If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it. Until it is merged, nothing is deployed to staging.
+
+If nothing happens, `.sotai/bin/run.sh --dry-run` shows what it would do, and why it skips a project. What happened before is in `.sotai/run.log`. To remove the schedule, run `.sotai/bin/uninstall.sh`.
 
 ## Schedule
 
@@ -96,12 +111,9 @@ RUN_AT="03:00"          # start times are counted from here
 
 ## Models
 
-Use a cloud agent, a local model, or both. List them in `.sotai/config.env`, and choose the ones for each phase:
+Use a cloud agent, a local model, or both. `install.sh` sets up one. `.sotai/config.env` has a `model` line for each, and names the ones for each phase:
 
 ```bash
-model claude whole - claude -p ...   # the full line is in config.env
-model local step http://127.0.0.1:11434/api/tags opencode run --standalone --auto --model local/qwen3.8:latest
-
 INCEPTION_MODELS="local"
 CONSTRUCTION_MODELS="local"
 OPERATION_MODELS="local"
@@ -131,10 +143,17 @@ sotaispace recognizes the service from each project's `origin`, so one workspace
 |---|---|
 | GitHub | [`gh`](https://cli.github.com/) |
 | GitLab | [`glab`](https://gitlab.com/gitlab-org/cli) and `jq`. New: not yet tried on a real project |
-| [Forgejo](https://forgejo.org/) | `curl`, `jq`, and an access token. New: not yet tried on a real project |
+| [Forgejo](https://forgejo.org/) | `curl`, `jq`, and an access token. New |
 | Others | A few small files, described in [.sotai/services/](.sotai/services/README.md) |
 
-For a server of your own, add a line such as `git_service git.example.com gitlab` to `.sotai/config.env`. Forgejo always needs one, and `add.sh` says how to log in. On GitLab, read "merge request" wherever this page says "pull request".
+Name a server of your own before you add its projects. Forgejo always needs this. `add.sh` says how to log in.
+
+```bash
+echo 'git_service https://git.example.com forgejo' >> .sotai/config.env    # or gitlab
+.sotai/bin/add.sh https://git.example.com/<owner>/<repo>
+```
+
+On GitLab, read "merge request" wherever this page says "pull request".
 
 ## Notifications
 
