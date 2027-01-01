@@ -57,8 +57,8 @@ pages() {
     page=$((page + 1))
   done
 }
-# send <method> <path>: with the JSON from the standard input
-send() { api "$2" -X "$1" -H 'Content-Type: application/json' --data-binary @-; }
+# api_send <method> <path>: with the JSON from the standard input
+api_send() { api "$2" -X "$1" -H 'Content-Type: application/json' --data-binary @-; }
 
 service_open() {
   local out
@@ -160,7 +160,7 @@ pr_text() {
 }
 pr_state() { api "/pulls/$1" | jq -er 'if .merged then "merged" else .state end'; }
 
-comment_file() { jq -n --rawfile b "$2" '{body: $b}' | send POST "/issues/$1/comments" >/dev/null; }
+comment_file() { jq -n --rawfile b "$2" '{body: $b}' | api_send POST "/issues/$1/comments" >/dev/null; }
 comment_pr() { comment_file "$1" "$2"; }
 create_issue() {
   local label='[]'
@@ -168,12 +168,12 @@ create_issue() {
     label="$(pages "$server/api/v1/repos/$slug/labels" | jq -cs --arg l "$3" 'add // [] | map(select(.name == $l) | .id)')" || return 1
     [ "$label" != '[]' ] || { echo "$slug has no label $3" >&2; return 1; }
   fi
-  jq -n --arg t "$1" --rawfile b "$2" --argjson l "$label" '{title: $t, body: $b, labels: $l}' | send POST /issues | jq -er .html_url
+  jq -n --arg t "$1" --rawfile b "$2" --argjson l "$label" '{title: $t, body: $b, labels: $l}' | api_send POST /issues | jq -er .html_url
 }
-update_issue() { jq -n --rawfile b "$2" '{body: $b}' | send PATCH "/issues/$1" >/dev/null; }
+update_issue() { jq -n --rawfile b "$2" '{body: $b}' | api_send PATCH "/issues/$1" >/dev/null; }
 create_pr() {
   jq -n --arg h "$1" --arg d "$default_branch" --arg t "$2" --rawfile b "$3" '{head: $h, base: $d, title: $t, body: $b}' \
-    | send POST /pulls | jq -er .html_url
+    | api_send POST /pulls | jq -er .html_url
 }
 # A new title must not make a draft ready.
 update_pr() {
@@ -181,9 +181,9 @@ update_pr() {
   draft="$(api "/pulls/$1" | jq -r .draft)" || return 1
   jq -n --arg t "$2" --rawfile b "$3" --argjson d "$draft" \
     '{title: (if $d and ($t | test("'"$DRAFT"'"; "i") | not) then "WIP: " + $t else $t end), body: $b}' \
-    | send PATCH "/pulls/$1" >/dev/null
+    | api_send PATCH "/pulls/$1" >/dev/null
 }
-retitle() { api "/pulls/$1" | jq "{title: (.title | $2)}" | send PATCH "/pulls/$1" >/dev/null; }
+retitle() { api "/pulls/$1" | jq "{title: (.title | $2)}" | api_send PATCH "/pulls/$1" >/dev/null; }
 draft_pr() { retitle "$1" 'if test("'"$DRAFT"'"; "i") then . else "WIP: " + . end'; }
 ready_pr_again() { retitle "$1" 'sub("'"$DRAFT"'"; ""; "i")'; }
 pr_checks() {
@@ -199,10 +199,10 @@ pr_checks() {
   echo "Checks: $state"
   case "$state" in none|success|warning|skipped) ;; *) return 1 ;; esac
 }
-comment_issue() { jq -n --arg b "$2" '{body: $b}' | send POST "/issues/$1/comments" >/dev/null; }
-close_issue() { comment_issue "$1" "$2" && echo '{"state": "closed"}' | send PATCH "/issues/$1" >/dev/null; }
+comment_issue() { jq -n --arg b "$2" '{body: $b}' | api_send POST "/issues/$1/comments" >/dev/null; }
+close_issue() { comment_issue "$1" "$2" && echo '{"state": "closed"}' | api_send PATCH "/issues/$1" >/dev/null; }
 remove_approve() { api "/issues/$1/labels/approve" -X DELETE >/dev/null; }
 list_labels() { pages "$server/api/v1/repos/$slug/labels" | jq -r '.[].name'; }
 create_label() {
-  jq -n --arg n "$1" --arg c "#$2" --arg d "$3" '{name: $n, color: $c, description: $d}' | send POST /labels >/dev/null
+  jq -n --arg n "$1" --arg c "#$2" --arg d "$3" '{name: $n, color: $c, description: $d}' | api_send POST /labels >/dev/null
 }
