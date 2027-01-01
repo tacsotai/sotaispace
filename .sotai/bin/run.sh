@@ -320,7 +320,7 @@ A helper can write drafts of the construction issues while you work. When you sp
   fi
   if [ "$part" = 1 ]; then
     prompt="$prompt
-This issue is one part of inception issue #$on. All its parts are built on the branch sotai/$on. Do section 1 and 2 of the construction rules for this issue only, then use the command built. Do not deploy, and open no pull request: that comes after the last part."
+This issue is one part of inception issue #$on. All its parts are built on the branch sotai/$on. Do section 1 and 2 of the construction rules for this issue only, then use the command built. Do not deploy, and open no pull request: that comes after the last part. Commit whenever something works, before you begin the next file. When commits or changed files are there already, an earlier session was cut off: run the tests, commit what works, and go on from there."
   elif [ "$1" = construction ] && [ -n "$only" ] && [ ! -s "$work/change" ] && [ -z "$open" ]; then
     # hub.sh reads the file only: the pull request has to close this issue too.
     echo "$only" > "$work/only"
