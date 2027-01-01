@@ -1,6 +1,6 @@
 # Git services
 
-sotaispace needs a service with issues, labels, comments, and pull requests. To add one, write three files here, and name the server in `config.env` with `git_service <host> <name>`.
+sotaispace needs a service with issues, labels, comments, and pull requests. To add one, write three files here, and name the server in `config.env` with `git_service <host> <name>`. A function of your own must not have the name of one in `bin/`: `run.sh` loads both.
 
 `<name>.md` tells the agent which commands to use for what `hub.sh` does not offer. See [github.md](github.md).
 
