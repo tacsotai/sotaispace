@@ -1,0 +1,6 @@
+# What only the developer does. See ../hooks/README.md.
+(curl|wget) [^;&|]*pulls/[0-9]+/merge
+(curl|wget) [^;&|]*issues/[0-9]+/labels
+(curl|wget) [^;&|]*branch_protections
+(tea|fj) [^;&|]*(pr|pull|pulls) +merge
+(tea|fj) [^;&|]*issues? [^;&|]*label[^;&|]*approve
