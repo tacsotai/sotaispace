@@ -210,18 +210,11 @@ Once a day, sotaispace reports on production. Each problem becomes an issue with
 
 ## Safety
 
-Between your approval and the pull request, nobody but sotaispace looks at the work.
-
-| What could happen | What sotaispace does | What you do |
-|---|---|---|
-| A change you did not accept gets in | Pushes only to its own `sotai/` branches. It never merges, force-pushes, or adds `approve` | Protect the default branch |
-| Production is damaged | Deploys only to staging | Give it an account for production that can only read |
-| A secret gets out | Refuses pushes that contain what looks like one | Give the machine only the credentials the agent may use |
-| Your own work in a clone is lost | Skips a project with local changes. Only leftovers on its own branches are put aside, with `git stash` | |
-| Staging shows another pull request | Shares one staging for each project | Remember that the last one deployed is there |
-| A legal or tax finding is wrong | Calls it a draft | Have a professional review it |
-
-The agent is told these rules, and [hooks](.sotai/hooks/README.md) refuse what a program can check. They catch mistakes. They are not a sandbox.
+- **You merge, and you release.** Between your approval and the pull request, nobody but sotaispace looks at the work. It pushes only to its own `sotai/<issue number>` branches and deploys only to staging.
+- It is told never to merge, push to the default branch, add `approve` itself, change production, or force-push. [Hooks](.sotai/hooks/README.md) refuse what a program can check, including pushes that contain what looks like a secret. They catch mistakes; they are not a sandbox. Protect the default branch, give the machine only the credentials the agent may use, and a read-only account for production.
+- It skips a project whose clone has local changes, so your own work there is left alone. Only leftovers on its own `sotai/` branches are put aside, with `git stash`.
+- Pull requests of a project share one staging environment, so staging shows the one that was deployed last.
+- Legal, tax, and similar findings are drafts. Have a qualified professional review them.
 
 ## Contributing
 
