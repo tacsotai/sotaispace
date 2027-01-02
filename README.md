@@ -9,7 +9,7 @@ sotaispace is a workspace that moves your projects forward every day.
 
 ## Concept
 
-You write an issue and label it `approve`. sotaispace investigates it, writes down what to build, builds and tests it, checks the result against your request, and hands you one pull request. One approval at the start, one review at the end. When basic choices are open, such as the framework, it asks you before anything is built.
+You write an issue and label it `approve`. sotaispace investigates it, writes down what to build, builds and tests it, checks the result against your request, and hands you one pull request. One approval at the start, one review at the end. If something basic is undecided, such as the framework, it asks you first.
 
 The work goes through [inception](WORKFLOW.md#inception), [construction](WORKFLOW.md#construction), and [operation](WORKFLOW.md#operation), inspired by [AI-DLC](https://awslabs.github.io/aidlc-workflows/). Your request is looked at from the technical, marketing, legal, finance, and operations side, and together with your other projects.
 
