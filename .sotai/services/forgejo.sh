@@ -28,10 +28,16 @@ END
   esac
 }
 # Git asks for the token when it needs it, so it is not written into the clone.
+helper="!f() { [ \"\$1\" = get ] && echo username=token && echo \"password=\$(cat '$token_file')\"; }; f"
 service_clone() {
-  git clone -c "credential.$server.helper=" \
-    -c "credential.$server.helper=!f() { [ \"\$1\" = get ] && echo username=token && echo \"password=\$(cat '$token_file')\"; }; f" \
-    "$server/$slug.git" "$1"
+  git clone -c "credential.$server.helper=" -c "credential.$server.helper=$helper" "$server/$slug.git" "$1"
+}
+# service_join <folder>: a clone that the developer put there gets the token too, unless
+# it has a way to log in of its own, or uses SSH.
+service_join() {
+  case "$(git -C "$1" config --get remote.origin.url)" in "$server"/*) ;; *) return 0 ;; esac
+  [ -z "$(git -C "$1" config --local --get-all "credential.$server.helper")" ] || return 0
+  git -C "$1" config --add "credential.$server.helper" "" && git -C "$1" config --add "credential.$server.helper" "$helper"
 }
 
 # call <url> [curl option ...]: curl gets the token from a file, so that the list of
