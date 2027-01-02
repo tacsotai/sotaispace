@@ -1061,7 +1061,11 @@ find_projects() {
   projects=""
   for d in "$WORKSPACE"/*/; do
     if [ ! -e "$d/.git" ]; then
-      tell_once "$(basename "$d")" "This folder is not a clone of a repository, so sotaispace leaves it alone."; continue
+      # Only the developer knows when the README is finished, so ask, and create nothing.
+      if [ -s "$d/README.md" ]; then
+        tell_once "$(basename "$d")" "Is the README.md finished? Then create a repository for this folder and push it. Until then, sotaispace leaves it alone."
+      else log "skipped $(basename "$d"): not a clone of a repository, and no README.md yet"; fi
+      continue
     fi
     if find_remote "$d" || { recognize "$(git -C "$d" remote get-url origin 2>/dev/null)" && find_remote "$d"; }; then
       [ "$(echo "$host/$slug" | tr '[:upper:]' '[:lower:]')" = "$self" ] \

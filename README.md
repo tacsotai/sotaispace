@@ -65,7 +65,9 @@ It asks whether you use Claude Code or a local model, and sets up the rest.
 
 ### 2. Put a project into the folder
 
-Clone it into `sotaispace`, or move a clone there. sotaispace finds it within ten minutes, or after the task it is working on, and creates its labels in the repository.
+Clone it into `sotaispace`, or move a clone there. sotaispace finds it within ten minutes, or after the task it is working on, and creates its labels in the repository. Nothing else happens before you approve an issue, so you can finish the README first.
+
+A folder without a repository is left alone. When it has a `README.md`, sotaispace asks you once whether that is finished.
 
 ### 3. Open an issue
 

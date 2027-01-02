@@ -38,7 +38,7 @@ For each folder, `run.sh` does this:
 
 | It looks at | If so | If not |
 |---|---|---|
-| Is it a clone? | goes on | says so once, and leaves it alone |
+| Is it a clone? | goes on | leaves it alone. Once it has a `README.md`, asks you one time whether that is finished. It never creates a repository: the README may still be in the making |
 | Is the server of its `origin` known? `github.com` and `gitlab.com` are, and those with a `git_service` line | goes on | asks the server whether it is Forgejo or GitLab, without a login, and adds the line to `config.env`. If it is neither, says so once |
 | Are you logged in there? | goes on | says once how to log in, and looks again in the next round |
 | Is it new here? | creates the missing labels, and notes that in `work/<folder>/joined` | goes on |
