@@ -77,7 +77,7 @@ Write what you want in an issue of the project, and label it `inception` and `ap
 
 ### Good to know
 
-- When basic choices are open, sotaispace asks you first. Label the issue `approve` again to accept what it recommends, or comment before that.
+- If something basic is undecided, sotaispace asks you first. Label the issue `approve` again to accept what it recommends, or comment before that.
 - If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it. Until it is merged, nothing is deployed to staging.
 
 | To | Run |
