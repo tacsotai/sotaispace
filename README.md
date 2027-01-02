@@ -162,20 +162,47 @@ Labels are the only commands.
 
 | Label | Meaning |
 |---|---|
-| `inception` | An idea or a request to investigate and split into construction issues |
+| `inception` | An idea or a request, to investigate and split into construction issues |
 | `construction` | One piece of the work. sotaispace creates these |
-| `approve` | Go ahead with this issue, and with every construction issue that comes out of it |
+| `approve` | Go ahead. Only on issues that an owner, member, or collaborator of the repository opened |
 
-- sotaispace works on an issue only when it is labeled `approve` and was opened by an owner, member, or collaborator of the repository.
-- You approve inception issues only. Their construction issues need no label from you. They are built on one branch, `sotai/<number of the inception issue>`, and arrive as one pull request. Merge it, and all the issues close.
-- To stop, remove `approve` from the inception issue. What is running ends first. Label it again to go on.
-- To drop or correct a part before it is built, close or edit its construction issue. After the pull request is open, a new wish is a new inception issue.
-- For a small fix that needs no investigation, open an issue labeled `construction` and `approve` yourself. It gets a pull request of its own.
-- To have a pull request changed, comment on it and label its inception issue `approve` again. sotaispace hands the agent everything that owners, members, and collaborators wrote on it. If the agent says it is done without a new commit or an answer on the pull request, sotaispace does not believe it, and the issue comes back to you.
-- A correction that will hold next time goes into the project's `AGENTS.md`, in the same pull request, so you do not have to repeat it.
-- sotaispace removes `approve` when the pull request is ready, and when it cannot go on. In that case it comments on what it needs. Answer, and label the inception issue `approve` again.
-- A construction issue that depends on others is built after them. When they belong to another inception issue, it waits until they are closed.
-- To drop something, close the issue.
+sotaispace removes `approve` when the pull request is ready, or when it needs something from you. Then it says in a comment what that is.
+
+### Inception: you ask
+
+| You want to | Do this |
+|---|---|
+| start | Label the issue `inception` and `approve`. Its construction issues need no label from you |
+| answer a question | Comment, and label it `approve` again |
+| stop | Remove `approve`. What is running ends first. Label it again to go on |
+| drop it | Close the issue |
+
+### Construction: it builds
+
+All parts are built on one branch, `sotai/<number of the inception issue>`, and arrive as one pull request.
+
+| You want to | Do this |
+|---|---|
+| correct or drop a part before it is built | Edit or close its construction issue |
+| have a small fix, without an investigation | Open an issue labeled `construction` and `approve` yourself. It gets a pull request of its own |
+
+### Pull request: you review
+
+| You want to | Do this |
+|---|---|
+| accept it | Merge it. All its issues close |
+| have it changed | Comment on it, and label its inception issue `approve` again |
+| have a correction hold next time, too | Say so in the comment. It goes into the project's `AGENTS.md` |
+| have something new | Open a new inception issue |
+
+### Operation: it reports
+
+Once a day, sotaispace reports on production. Each problem becomes an issue without a label.
+
+| You want to | Do this |
+|---|---|
+| have a problem solved | Label its issue `approve`, and `construction` or `inception`, whichever it proposes |
+| leave it | Close the issue. It is not opened again |
 
 ## Safety
 

@@ -65,6 +65,7 @@ For each folder, `run.sh` does this:
 - **Building in one session:** a request of up to about 1000 lines (`ONE_ISSUE_LINES`) becomes one issue, and a `whole` model builds it at once, from the code to the pull request. In our trials this was faster than parts and steps, also with a local model of 35B, and the [check](#the-check-and-the-strong-model) found what it missed. To let such a model plan in steps and build at once, give it two `model` lines with the same health URL, and name the `whole` one in `CONSTRUCTION_MODELS`.
 - **Working at the same time:** every model works all the time, each on another project. One project gets one task at a time, because its clone and its staging environment are shared. Models with the same health URL are on one server, and take turns.
 - **Handing over:** a model that stops making progress hands its branch and notes to another one. When the last one is stuck too, the issue comes back to you.
+- **Order:** a construction issue that depends on others is built after them. When they belong to another inception issue, it waits until they are closed.
 - **Waiting:** when every model that could do the work is away, the issue keeps `approve` and waits.
 
 ## Local models
