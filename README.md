@@ -9,13 +9,11 @@ sotaispace is a workspace that moves your projects forward every day.
 
 ## Concept
 
-You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, writes down what to build, builds it, tests it on staging, checks the result against your request, corrects it, and hands you one pull request. Larger work is split into several issues first. You approve once, at the start, and review once, at the end. When basic choices are open, such as the framework or where it runs, it asks you about all of them before anything is built. Then you merge, and decide what comes next. sotaispace also reports on production.
+You write an issue and label it `approve`. sotaispace investigates it, writes down what to build, builds and tests it, checks the result against your request, and hands you one pull request. One approval at the start, one review at the end. If something basic is undecided, such as the framework, it asks you first.
 
-The work goes through three phases, [inception](WORKFLOW.md#inception), [construction](WORKFLOW.md#construction), and [operation](WORKFLOW.md#operation), inspired by [AI-DLC](https://awslabs.github.io/aidlc-workflows/).
+The work goes through [inception](WORKFLOW.md#inception), [construction](WORKFLOW.md#construction), and [operation](WORKFLOW.md#operation), inspired by [AI-DLC](https://awslabs.github.io/aidlc-workflows/). Your request is looked at from the technical, marketing, legal, finance, and operations side, and together with your other projects.
 
-Nobody can see everything a project needs. So before anything is built, sotaispace looks at your request from the technical, marketing, legal, finance, and operations side, and checks it against the other projects in your workspace.
-
-sotaispace is not an agent itself. It runs the ones you choose, such as Claude Code, or OpenCode with models on your own machines, with the rules in [.sotai/](.sotai/AGENTS.md). Like `.claude/`, that folder only holds rules, settings, and scripts.
+sotaispace is not an agent itself. It runs the one you choose, such as Claude Code, or OpenCode with a local model, with the rules in [.sotai/](.sotai/AGENTS.md).
 
 ## Workflow
 
@@ -53,32 +51,58 @@ d->>A: create "inception" issues & label "approve"
 
 ## Getting started
 
-You need macOS or Linux, `git`, an agent that can run unattended, and the command of your [Git service](#git-services), logged in. For GitHub that is [`gh`](https://cli.github.com/).
+You need macOS or Linux, `git`, [`gh`](https://cli.github.com/), and [Claude Code](https://claude.com/claude-code) or [OpenCode](https://opencode.ai/) with a [local model](.sotai/DESIGN.md#local-models).
 
-1. Clone sotaispace and install the schedule.
+### 1. Install
 
-   ```bash
-   git clone https://github.com/tacsotai/sotaispace.git
-   cd sotaispace
-   .sotai/bin/install.sh
-   ```
+```bash
+git clone https://github.com/tacsotai/sotaispace.git && sotaispace/.sotai/bin/install.sh
+```
 
-   This creates `.sotai/config.env` and prints a notification topic. Subscribe to it in the [ntfy](https://ntfy.sh/) app, or [choose another way](#notifications).
+It asks whether you use Claude Code or a local model, and sets up the rest.
 
-2. Add a project. This clones it into the workspace and creates the three labels in its repository.
+### 2. Put a project into the folder
 
-   ```bash
-   .sotai/bin/add.sh <owner>/<repo>      # GitHub
-   .sotai/bin/add.sh <repository URL>    # any service
-   ```
+Clone it into `sotaispace`, or move a clone there. sotaispace finds it within ten minutes, or after the task it is working on, and creates its labels in the repository. Nothing else happens before you approve an issue, so you can finish the README first.
 
-3. Open an issue in the project, and label it `inception` and `approve`.
+No repository yet? Write `README.md` in a new folder. When it is finished, this asks where to put the repository, GitHub, GitLab, or Forgejo, and creates a private one:
 
-   That is all you approve, unless sotaispace asks you to decide basic choices first. Label the issue `approve` again to accept what it recommends, or comment before that. The next thing you review is the pull request.
+```bash
+.sotai/bin/add.sh <folder>
+```
 
-   If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it. Until it is merged, nothing is deployed to staging.
+### 3. Open an issue
 
-To start without waiting for the schedule, run `.sotai/bin/run.sh`. With `--dry-run` it only shows what it would do. To remove the schedule, run `.sotai/bin/uninstall.sh`.
+Write what you want in an issue of the project, and label it `inception` and `approve`. Work starts within ten minutes, and you get a pull request to review.
+
+### Good to know
+
+- If something basic is undecided, sotaispace asks you first. Label the issue `approve` again to accept what it recommends, or comment before that.
+- If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it. Until it is merged, nothing is deployed to staging.
+
+| To | Run |
+|---|---|
+| start now | `.sotai/bin/run.sh` |
+| see what it would do, and what it skips | `.sotai/bin/run.sh --dry-run` |
+| stop and remove the schedule | `.sotai/bin/uninstall.sh` |
+
+## How it works
+
+You run `install.sh` once. The rest follows from it:
+
+1. `install.sh` writes your settings to `.sotai/config.env` and starts the schedule.
+2. Every ten minutes the schedule starts `run.sh`, unless it is still running.
+3. `run.sh` goes through the folders here. It prepares a new project, and looks for issues labeled `approve` in all of them.
+4. For each issue it starts the agent and model that `config.env` names, and you get a pull request.
+
+What it did is in `.sotai/run.log`. To look closer:
+
+- [From a folder to a pull request](.sotai/DESIGN.md#from-a-folder-to-a-pull-request): each step, with the file that does it
+- [New folders](.sotai/DESIGN.md#new-folders): how a project is recognized, and what happens when it is not
+- [Files](.sotai/DESIGN.md#files): what every file is for
+- [WORKFLOW.md](WORKFLOW.md): what happens to an issue in each phase
+
+All project state lives on the issues and pull requests, so you can stop sotaispace at any time and it picks up where it left off.
 
 ## Schedule
 
@@ -90,18 +114,11 @@ RUN_EVERY="10m"         # such as 24h, 6h, 1h, or 1m, the shortest
 RUN_AT="03:00"          # start times are counted from here
 ```
 
-- A change to the schedule takes effect within a minute, and any other change at the next run. `.sotai/bin/schedule.sh --show` checks the settings and prints the next start.
-- If the machine was asleep or off, or another run was still going, it starts as soon as it can.
-- Short intervals call your Git service often, and its limit is shared with everything else you do there. With many projects, use `5m` or more.
-
 ## Models
 
-Use a cloud agent, a local model, or both. List them in `.sotai/config.env`, and choose the ones for each phase:
+Use a cloud agent, a local model, or both. `.sotai/config.env` has a `model` line for each, and names the ones for each phase:
 
 ```bash
-model claude whole - claude -p ...   # the full line is in config.env
-model local step http://127.0.0.1:11434/api/tags opencode run --standalone --auto --model local/qwen3.8:latest
-
 INCEPTION_MODELS="local"
 CONSTRUCTION_MODELS="local"
 OPERATION_MODELS="local"
@@ -117,11 +134,7 @@ STRONG_MODEL="claude"   # checks its work, and takes over what is beyond it
 
 ### Several machines
 
-Each machine works on its own. Install sotaispace on each one, with its own `config.env`, its own models, and its own projects. They do not connect to each other, and do not know of each other.
-
-Put each project on one machine only. Two machines with the same project would both take up the same issue.
-
-On a Mac, a run keeps the machine from idle sleep. To keep it awake between runs too, turn that on in its energy settings. A laptop sleeps when somebody closes the lid, and continues when it is open again.
+Install sotaispace on each one. They do not know of each other, so put each project on one machine only: two would both take up the same issue.
 
 ## Git services
 
@@ -131,10 +144,10 @@ sotaispace recognizes the service from each project's `origin`, so one workspace
 |---|---|
 | GitHub | [`gh`](https://cli.github.com/) |
 | GitLab | [`glab`](https://gitlab.com/gitlab-org/cli) and `jq`. New: not yet tried on a real project |
-| [Forgejo](https://forgejo.org/) | `curl`, `jq`, and an access token. New: not yet tried on a real project |
+| [Forgejo](https://forgejo.org/) | `curl`, `jq`, and an access token. New |
 | Others | A few small files, described in [.sotai/services/](.sotai/services/README.md) |
 
-For a server of your own, add a line such as `git_service git.example.com gitlab` to `.sotai/config.env`. Forgejo always needs one, and `add.sh` says how to log in. On GitLab, read "merge request" wherever this page says "pull request".
+sotaispace recognizes a GitLab or Forgejo server of your own by itself, and notes it in `.sotai/config.env`. If it needs you to log in, the notification says how. On GitLab, read "merge request" wherever this page says "pull request".
 
 ## Notifications
 
@@ -153,41 +166,60 @@ Labels are the only commands.
 
 | Label | Meaning |
 |---|---|
-| `inception` | An idea or a request to investigate and split into construction issues |
+| `inception` | An idea or a request, to investigate and split into construction issues |
 | `construction` | One piece of the work. sotaispace creates these |
-| `approve` | Go ahead with this issue, and with every construction issue that comes out of it |
+| `approve` | Go ahead. Only on issues that an owner, member, or collaborator of the repository opened |
 
-- sotaispace works on an issue only when it is labeled `approve` and was opened by an owner, member, or collaborator of the repository.
-- You approve inception issues only. Their construction issues need no label from you. They are built on one branch, `sotai/<number of the inception issue>`, and arrive as one pull request. Merge it, and all the issues close.
-- To stop, remove `approve` from the inception issue. What is running ends first. Label it again to go on.
-- To drop or correct a part before it is built, close or edit its construction issue. After the pull request is open, a new wish is a new inception issue.
-- For a small fix that needs no investigation, open an issue labeled `construction` and `approve` yourself. It gets a pull request of its own.
-- To have a pull request changed, comment on it and label its inception issue `approve` again. sotaispace hands the agent everything that owners, members, and collaborators wrote on it. If the agent says it is done without a new commit or an answer on the pull request, sotaispace does not believe it, and the issue comes back to you.
-- A correction that will hold next time goes into the project's `AGENTS.md`, in the same pull request, so you do not have to repeat it.
-- sotaispace removes `approve` when the pull request is ready, and when it cannot go on. In that case it comments on what it needs. Answer, and label the inception issue `approve` again.
-- A construction issue that depends on others is built after them. When they belong to another inception issue, it waits until they are closed.
-- To drop something, close the issue.
+sotaispace removes `approve` when the pull request is ready, or when it needs something from you. Then it says in a comment what that is.
 
-## Structure
+### Inception: you ask
 
-```
-sotaispace/
-├── .sotai/                  # rules, settings, and scripts; DESIGN.md explains them
-├── WORKFLOW.md              # what happens in each phase
-├── AGENTS.md                # rules for developing sotaispace itself
-├── repo-a/                  # your projects, each its own git repository
-└── repo-b/
-```
+- **Start:** label the issue `inception` and `approve`. Its construction issues need no label from you.
+- **Answer a question:** comment, and label the issue `approve` again.
+- **Stop:** remove `approve`. What is running ends first. Label it again to go on.
+- **Drop it:** close the issue.
 
-The schedule, the models, Git services, and notifications are set in `.sotai/config.env`. All project state lives on the issues and pull requests, so you can stop sotaispace at any time and it picks up where it left off.
+### Construction: it builds
+
+All parts are built on one branch, `sotai/<number of the inception issue>`, and arrive as one pull request.
+
+- **Correct or drop a part before it is built:** edit or close its construction issue.
+- **Ask for a small fix without an investigation:** open an issue labeled `construction` and `approve` yourself. It gets a pull request of its own.
+
+### Pull request: you review
+
+- **Accept it:** merge it. All its issues close.
+- **Have it changed:** comment on it, and label its inception issue `approve` again.
+- **Have a correction hold next time, too:** say so in the comment. It goes into the project's `AGENTS.md`.
+- **Ask for something new:** open a new inception issue.
+
+### Operation: it reports
+
+Once a day, sotaispace reports on production. Each problem becomes an issue without a label.
+
+- **Have a problem solved:** label its issue `approve`, and `construction` or `inception`, whichever it proposes.
+- **Leave it:** close the issue. It is not opened again.
 
 ## Safety
 
-- **You merge, and you release.** Between your approval and the pull request, nobody but sotaispace looks at the work. It pushes only to its own `sotai/<issue number>` branches and deploys only to staging.
-- It is told never to merge, push to the default branch, add `approve` itself, change production, or force-push. [Hooks](.sotai/hooks/README.md) refuse what a program can check, including pushes that contain what looks like a secret. They catch mistakes; they are not a sandbox. Protect the default branch, give the machine only the credentials the agent may use, and a read-only account for production.
-- It skips a project whose clone has local changes, so your own work there is left alone. Only leftovers on its own `sotai/` branches are put aside, with `git stash`.
-- Pull requests of a project share one staging environment, so staging shows the one that was deployed last.
-- Legal, tax, and similar findings are drafts. Have a qualified professional review them.
+Between your approval and the pull request, nobody but sotaispace looks at the work.
+
+### What it does not do
+
+- It pushes only to its own `sotai/<issue number>` branches, and deploys only to staging.
+- It is told never to merge, push to the default branch, add `approve` itself, change production, or force-push.
+- [Hooks](.sotai/hooks/README.md) refuse what a program can check, including pushes that contain what looks like a secret. They catch mistakes; they are not a sandbox.
+
+### Your work in the same folder
+
+- It skips a project whose clone has local changes, so your own work there is left alone.
+- Only leftovers on its own `sotai/` branches are put aside, with `git stash`.
+
+### What is up to you
+
+- **Merge and release:** only you do that. Pull requests of a project share one staging environment, so staging shows the one that was deployed last.
+- **Limit what it can reach:** protect the default branch, give the machine only the credentials the agent may use, and a read-only account for production.
+- **Have findings reviewed:** legal, tax, and similar ones are drafts. Ask a qualified professional.
 
 ## Contributing
 

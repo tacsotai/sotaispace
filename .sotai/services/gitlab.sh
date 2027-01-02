@@ -4,6 +4,11 @@ export GITLAB_HOST="$host"
 service_tools() { echo glab jq; }
 service_login() { glab auth status --hostname "$host" >/dev/null 2>&1 || { echo "Log in first: glab auth login --hostname $host" >&2; return 1; }; }
 service_clone() { glab repo clone "$slug" "$1"; }
+service_create() {
+  local url
+  url="$(glab api --hostname "$host" projects -X POST -f "name=$(basename "$1")" -f visibility=private | jq -er .http_url_to_repo)" || return 1
+  git -C "$1" remote add origin "$url"
+}
 # api <path below the project> [option ...]
 api() {
   local path="$1"; shift

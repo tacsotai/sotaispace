@@ -70,6 +70,16 @@ notify_daily() {
   notify "$1"
 }
 
+# tell_once <folder> <message>: about a folder that cannot be a project as it is. It may
+# be there on purpose, so say it only once.
+tell_once() {
+  local told="$SOTAI/work/$1/told"
+  log "skipped $1: $2"
+  [ "$DRY" = 0 ] && ! grep -qxF -- "$2" "$told" 2>/dev/null || return 0
+  mkdir -p "$SOTAI/work/$1" && printf '%s\n' "$2" >> "$told"
+  notify "$1: $2"
+}
+
 # One run at a time. A lock left behind by a dead process is taken over.
 LOCK="$SOTAI/.lock"
 while ! mkdir "$LOCK" 2>/dev/null; do
@@ -1050,8 +1060,14 @@ find_projects() {
   local d
   projects=""
   for d in "$WORKSPACE"/*/; do
-    [ -e "$d/.git" ] || continue
-    if find_remote "$d"; then
+    if [ ! -e "$d/.git" ]; then
+      # Only the developer knows when the README is finished, so ask, and create nothing.
+      if [ -s "$d/README.md" ]; then
+        tell_once "$(basename "$d")" "Is the README.md finished? Then run .sotai/bin/add.sh $(basename "$d") in $WORKSPACE. It asks where to put the repository."
+      else log "skipped $(basename "$d"): not a clone of a repository, and no README.md yet"; fi
+      continue
+    fi
+    if find_remote "$d" || { recognize "$(git -C "$d" remote get-url origin 2>/dev/null)" && find_remote "$d"; }; then
       [ "$(echo "$host/$slug" | tr '[:upper:]' '[:lower:]')" = "$self" ] \
         && { log "skipped $(basename "$d"): a clone of sotaispace itself"; continue; }
       # Not while a session works there.
@@ -1059,9 +1075,33 @@ find_projects() {
       projects="$projects$(basename "$d")	$host	$slug	$service
 "
     else
-      log "skipped $(basename "$d"): its origin is not on a known Git service"
+      tell_once "$(basename "$d")" "Its origin is not on a known Git service. Name the server with git_service in .sotai/config.env."
     fi
   done
+}
+
+# joined: was this project, as its clone names it, prepared before?
+joined() { [ "$(cat "$SOTAI/work/$name/joined" 2>/dev/null)" = "$origin" ]; }
+
+# join_project: prepare a project that is new in the workspace, so that putting its clone
+# there is all the developer does
+join_project() {
+  [ "$DRY" = 0 ] && ! joined || return 0
+  mkdir "$LOCK/joining-$name" 2>/dev/null || return 0   # another lane does it
+  if create_labels >/dev/null 2>&1 && { ! declare -F service_join >/dev/null || service_join "$dir"; }; then
+    mkdir -p "$SOTAI/work/$name" && echo "$origin" > "$SOTAI/work/$name/joined"
+    log "$slug is in the workspace now"
+  else
+    tell_once "$name" "Cannot create the labels in $host/$slug. Does your login there have the right to?"
+  fi
+  rmdir "$LOCK/joining-$name"
+}
+
+# cannot_read: say why, when the developer can change it. Otherwise it may be the network.
+cannot_read() {
+  local why
+  if why="$( { use_service && service_login; } 2>&1)"; then log "skipped $name: cannot read $host/$slug"
+  else tell_once "$name" "$(printf '%s' "$why" | tr '\n' ' ')"; fi
 }
 
 # each_project <function> [project ...]: call it for each project. Succeeds when one
@@ -1076,8 +1116,10 @@ each_project() {
     fi
     dir="$WORKSPACE/$name"
     others="$(printf '%s' "$projects" | awk -F '\t' -v me="$name" -v ws="$WORKSPACE" '$1 != me { print "- " $1 " (" $2 "/" $3 "), in " ws "/" $1 }')"
-    if use_service && service_open; then "$call" && did=0
-    else log "skipped $name: cannot read $host/$slug"; fi
+    unset -f service_join   # of the project before, on another service
+    origin="$host/$slug"   # service_open may write it in another way
+    if use_service 2>/dev/null && { joined || service_login 2>/dev/null; } && service_open; then join_project; "$call" && did=0
+    else cannot_read; fi
   done 3< <(printf '%s' "$projects")
   return "$did"
 }

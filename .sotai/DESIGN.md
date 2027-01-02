@@ -4,12 +4,60 @@ How sotaispace does what [README.md](../README.md) and [WORKFLOW.md](../WORKFLOW
 
 All settings are in `config.env`, and `config.example.env` explains each one. The numbers here are the defaults.
 
+## From a folder to a pull request
+
+```
+bin/install.sh        asks for your agent, writes config.env, and registers schedule.sh
+      │
+      ▼
+bin/schedule.sh       called every minute by launchd (macOS) or systemd (Linux).
+      │               Starts a run when one is due and none is going on
+      ▼
+bin/run.sh            goes through the folders of the workspace, again and again
+      │               until there is nothing left to do
+      ├─ new folder?  see "New folders"
+      ▼
+issue with approve?   asked from the Git service, through services/<name>.sh
+      │
+      ▼
+model for the phase   from config.env, such as CONSTRUCTION_MODELS
+      │
+      ▼
+agent                 Claude Code or OpenCode, with the rules in AGENTS.md and
+      │               inception.md, construction.md, or operation.md.
+      │               It reads and writes issues with bin/hub.sh
+      ▼
+pull request          checked, and then a notification to you, by bin/notify.sh
+```
+
+### New folders
+
+To add a repository, clone it into the workspace, or move a clone there. Nothing else is registered anywhere: the folders are the list of projects. To take one out, move it away.
+
+For each folder, `run.sh` does this:
+
+| It looks at | If so | If not |
+|---|---|---|
+| Is it a clone? | goes on | leaves it alone. Once it has a `README.md`, asks you one time whether that is finished. Then `add.sh <folder>` asks where the repository should be, and creates a private one with only the README. A run never does that by itself: the README may still be in the making |
+| Is the server of its `origin` known? `github.com` and `gitlab.com` are, and those with a `git_service` line | goes on | asks the server whether it is Forgejo or GitLab, without a login, and adds the line to `config.env`. If it is neither, says so once |
+| Are you logged in there? | goes on | says once how to log in, and looks again in the next round |
+| Is it new here? | creates the missing labels, and notes that in `work/<folder>/joined` | goes on |
+| Is there an issue with `approve`? | works on it | goes to the next folder |
+
+- **When:** at the start of a run, after every task, and every five minutes while there is nothing to do. A model in the middle of a long session does not see a new folder before that ends.
+- **A server behind SSH:** it is asked over `https://` at the same name. When its web address is another one, such as with a port, add the `git_service` line yourself.
+- **At once, by command:** `.sotai/bin/add.sh <owner>/<repo>`, or a URL, clones a repository and creates its labels.
+
 ## Runs
 
 - A run starts every ten minutes (`RUN_EVERY`), unless one is still going on, and lasts until no model finds anything to do.
 - Within a run, every model looks for new work when it finishes a task, and every five minutes while it has none.
 - Work that stopped with an error, such as a usage limit, is tried again after an hour at the earliest. To retry at once, run `.sotai/bin/run.sh`.
 - The report on production comes once a day. Each problem in it becomes an issue without a label, so nothing is built before the developer has read it. One that is known gets a comment instead of a second issue, and one that the developer closed stays closed. A day without a problem brings only the notification.
+- A change to the schedule takes effect within a minute, and any other change at the next run. `.sotai/bin/schedule.sh --show` checks the settings and prints the next start.
+- If the machine was asleep or off, or another run was still going, it starts as soon as it can.
+- Short intervals call your Git service often, and its limit is shared with everything else you do there. With many projects, use `5m` or more.
+- On a Mac, a run keeps the machine from idle sleep. To keep it awake between runs too, turn that on in its energy settings. A laptop sleeps when somebody closes the lid, and continues when it is open again.
 
 ## Models at work
 
@@ -17,11 +65,20 @@ All settings are in `config.env`, and `config.example.env` explains each one. Th
 - **Building in one session:** a request of up to about 1000 lines (`ONE_ISSUE_LINES`) becomes one issue, and a `whole` model builds it at once, from the code to the pull request. In our trials this was faster than parts and steps, also with a local model of 35B, and the [check](#the-check-and-the-strong-model) found what it missed. To let such a model plan in steps and build at once, give it two `model` lines with the same health URL, and name the `whole` one in `CONSTRUCTION_MODELS`.
 - **Working at the same time:** every model works all the time, each on another project. One project gets one task at a time, because its clone and its staging environment are shared. Models with the same health URL are on one server, and take turns.
 - **Handing over:** a model that stops making progress hands its branch and notes to another one. When the last one is stuck too, the issue comes back to you.
+- **Order:** a construction issue that depends on others is built after them. When they belong to another inception issue, it waits until they are closed.
 - **Waiting:** when every model that could do the work is away, the issue keeps `approve` and waits.
 
 ## Local models
 
-For local models, start from [templates/opencode.json](templates/opencode.json), and give Ollama a context length of at least 32768, or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
+The name of a local model stands in two files, and has to be the same in both:
+
+```
+config.env       CONSTRUCTION_MODELS="local"
+                      └─ model local ... opencode run ... --model local/<model>
+opencode.json                  └─ provider "local": the address of the server, and <model>
+```
+
+With a local model, `install.sh` asks the server which model it has, and writes the `model` line in `config.env` and the settings of OpenCode in `.sotai/opencode.json`, from [templates/opencode.json](templates/opencode.json). OpenCode reads that file in addition to your own settings. `install.sh local <server> <model>` does the same without a question. To change the model later, change it in both: a name that OpenCode does not know ends every session with "Model unavailable". `OPENCODE_CONFIG=.sotai/opencode.json opencode models --standalone` prints the names it knows. Give Ollama a context length of at least 32768 (`OLLAMA_CONTEXT_LENGTH`), or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
 
 ## Helpers
 
@@ -117,7 +174,6 @@ Models, small ones above all, state things that are not true: a service the READ
 | [Cloudflare](https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/), [Microsoft Learn](https://learn.microsoft.com/training/support/mcp), [AWS](https://awslabs.github.io/mcp/servers/aws-knowledge-mcp-server) | Their own documentation | off |
 
 - They work without an account, within limits. Turn on only those your projects need, by removing `"disabled": true`: each one takes up context.
-- `opencode mcp list` shows whether they are connected.
 - Searches go to these companies. The agent is told to keep private code and names out of them, but nothing enforces that. Remove the servers if that is not acceptable.
 
 **A check** compares every construction issue with the facts before the inception phase can end. Each claim needs a source with its exact words, and `.sotai/bin/check.sh` opens the file or the page and looks for them. It also checks the dependencies and the issue numbers. An error goes back to the agent, and nothing is built before it is fixed. What the check cannot decide, such as a product your project does not name, is listed in a comment on the inception issue. The work goes on meanwhile: if you do not agree, remove `approve` and say so there. The check confirms that a source says the words, not that the conclusion is right. That stays with you.
@@ -155,9 +211,26 @@ So the end is checked, not believed: sotaispace looks whether the pull request o
 ├── hooks/               # refuse what the rules forbid
 ├── generated.txt        # what the tools of each language create, and nobody commits
 ├── config.example.env   # settings; your copy is config.env
+├── opencode.json        # the server and the name of your local model (not committed)
 ├── mcp.json             # MCP servers for Claude Code
-├── bin/                 # run, schedule, check, add, install, uninstall
+├── bin/
+│   ├── install.sh       # settings and schedule; uninstall.sh removes the schedule
+│   ├── schedule.sh      # starts a run when it is due
+│   ├── run.sh           # a run: finds projects and work, and starts the agents
+│   ├── add.sh           # clones a repository and prepares it at once
+│   ├── hub.sh           # the commands the agent uses for issues and pull requests
+│   ├── check.sh         # compares construction issues with the facts
+│   ├── settings.sh      # loads config.env for the others, with these:
+│   ├── services.sh      #   which Git service a folder is on
+│   ├── models.sh        #   the model lines, and hours.sh: when the strong one checks
+│   ├── notify.sh        #   notifications
+│   ├── files.sh         #   which files are leftovers of tools
+│   ├── sessions.sh      # how sessions ended, and the limits that follow
+│   ├── speed.sh         # how fast a local model is
+│   ├── results.sh       # how often the work of a model passed
+│   └── parts.sh, text.pl, session.pl   # drafts of helpers; a session with a time limit
 ├── services/            # GitHub, GitLab, Forgejo, and how to add another
 ├── templates/           # AGENTS.md for your project, test-cases.yaml, opencode.json, the question for a draft
-└── work/                # test cases, reports, and agent logs (not committed)
+├── work/                # test cases, reports, and agent logs (not committed)
+└── run.log              # what every run did (not committed)
 ```

@@ -59,6 +59,38 @@ find_remote() {
     || parse_remote "$(git -C "$1" remote get-url origin 2>/dev/null)"
 }
 
+# recognize <url>: ask an unknown server which service it is, and name it in config.env.
+# It gets no password or token. Fails when it is none of those that can be recognized.
+recognize() {
+  local url="$1" at="" name="" answer
+  case "$url" in
+    https://*|http://*) at="$(printf '%s' "$url" | cut -d / -f 1-3)"; at="${at%%://*}://${at##*[/@]}" ;;
+    ssh://*) at="${url#ssh://}"; at="${at%%/*}"; at="${at##*@}"; at="https://${at%%:*}" ;;
+    *://*|/*|.*) return 1 ;;
+    *:*) at="${url%%:*}"; at="https://${at##*@}" ;;
+  esac
+  [[ "$at" =~ ^https?://[A-Za-z0-9.:-]+$ ]] || return 1
+  answer="$(curl -s --max-time 5 "$at/api/forgejo/v1/version" 2>/dev/null)"
+  case "$answer" in '{'*'"version"'*|'{'*'signed in user'*) name=forgejo ;; esac
+  if [ -z "$name" ]; then
+    answer="$(curl -s --max-time 5 "$at/api/v4/version" 2>/dev/null)"
+    case "$answer" in '{'*'"version"'*|'{'*'401 Unauthorized'*) name=gitlab ;; esac
+  fi
+  [ -n "$name" ] || return 1
+  git_service "$at" "$name"
+  [ "${DRY:-0}" = 1 ] || [ ! -f "$SOTAI/config.env" ] || printf '\ngit_service %s %s\n' "$at" "$name" >> "$SOTAI/config.env"
+}
+
+# create_labels: create those that sotaispace uses and the project does not have
+create_labels() {
+  local existing
+  existing="$(list_labels)" || return 1
+  missing_label() { printf '%s\n' "$existing" | grep -qix "$1" || create_label "$@"; }
+  missing_label inception    1D76DB "sotaispace: investigate and split into construction issues" \
+    && missing_label construction FBCA04 "sotaispace: build, test, and open a pull request" \
+    && missing_label approve      0E8A16 "sotaispace: go ahead with this issue"
+}
+
 # newer_approval <time> <approved>: print when the issue was approved, if that is later
 # than the first time. Both are ISO 8601.
 newer_approval() {

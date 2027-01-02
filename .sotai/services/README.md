@@ -13,6 +13,8 @@ sotaispace needs a service with issues, labels, comments, and pull requests. To 
 | `service_tools` | Print the commands it needs |
 | `service_login` | Fail, and say how to log in, when not logged in |
 | `service_clone <folder>` | Clone the project |
+| `service_create <folder>` | Create a private repository with the name of the folder, which has a first commit, and add it there as `origin` |
+| `service_join <folder>` | Optional. Prepare a clone that the developer made, such as its login |
 | `service_open` | Check access; set `slug`, `web` (the project's URL), and `default_branch` |
 | `issue_url <number>` | Print the URL of an issue |
 | `approved_issues <label>` | Print the numbers of trusted open issues with `approve` and this label |

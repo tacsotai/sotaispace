@@ -4,6 +4,7 @@
 
 # Personal settings and everything sotaispace writes while running
 /.sotai/config.env
+/.sotai/opencode.json
 /.sotai/path.env
 /.sotai/work/
 /.sotai/results.tsv
