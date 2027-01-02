@@ -1063,7 +1063,7 @@ find_projects() {
     if [ ! -e "$d/.git" ]; then
       # Only the developer knows when the README is finished, so ask, and create nothing.
       if [ -s "$d/README.md" ]; then
-        tell_once "$(basename "$d")" "Is the README.md finished? Then create a repository for this folder and push it. Until then, sotaispace leaves it alone."
+        tell_once "$(basename "$d")" "Is the README.md finished? Then run .sotai/bin/add.sh $(basename "$d") in $WORKSPACE. It asks where to put the repository."
       else log "skipped $(basename "$d"): not a clone of a repository, and no README.md yet"; fi
       continue
     fi

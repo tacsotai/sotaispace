@@ -6,6 +6,7 @@ TRUSTED='select(.author_association == "OWNER" or .author_association == "MEMBER
 service_tools() { echo gh; }
 service_login() { gh auth status --hostname "$host" >/dev/null 2>&1 || { echo "Log in first: gh auth login --hostname $host" >&2; return 1; }; }
 service_clone() { gh repo clone "$slug" "$1"; }
+service_create() { gh repo create "$(basename "$1")" --private --source "$1" --remote origin >/dev/null; }
 service_open() {
   local out
   out="$(gh repo view "$slug" --json nameWithOwner,url,defaultBranchRef \

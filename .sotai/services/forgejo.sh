@@ -40,6 +40,15 @@ service_join() {
   git -C "$1" config --add "credential.$server.helper" "" && git -C "$1" config --add "credential.$server.helper" "$helper"
 }
 
+# The repository belongs to the user of the token.
+service_create() {
+  local made
+  made="$(jq -n --arg n "$(basename "$1")" '{name: $n, private: true, default_branch: "main"}' \
+    | call "$server/api/v1/user/repos" -X POST -H 'Content-Type: application/json' --data-binary @- | jq -er .full_name)" \
+    || { echo "The token may not create repositories. Create it yourself on $server/repo/create, and push." >&2; return 1; }
+  git -C "$1" remote add origin "$server/$made.git" && service_join "$1"
+}
+
 # call <url> [curl option ...]: curl gets the token from a file, so that the list of
 # processes does not show it.
 call() {
