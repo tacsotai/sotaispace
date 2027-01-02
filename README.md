@@ -176,39 +176,31 @@ sotaispace removes `approve` when the pull request is ready, or when it needs so
 
 ### Inception: you ask
 
-| You want to | Do this |
-|---|---|
-| start | Label the issue `inception` and `approve`. Its construction issues need no label from you |
-| answer a question | Comment, and label it `approve` again |
-| stop | Remove `approve`. What is running ends first. Label it again to go on |
-| drop it | Close the issue |
+- **Start:** label the issue `inception` and `approve`. Its construction issues need no label from you.
+- **Answer a question:** comment, and label the issue `approve` again.
+- **Stop:** remove `approve`. What is running ends first. Label it again to go on.
+- **Drop it:** close the issue.
 
 ### Construction: it builds
 
 All parts are built on one branch, `sotai/<number of the inception issue>`, and arrive as one pull request.
 
-| You want to | Do this |
-|---|---|
-| correct or drop a part before it is built | Edit or close its construction issue |
-| have a small fix, without an investigation | Open an issue labeled `construction` and `approve` yourself. It gets a pull request of its own |
+- **Correct or drop a part before it is built:** edit or close its construction issue.
+- **Ask for a small fix without an investigation:** open an issue labeled `construction` and `approve` yourself. It gets a pull request of its own.
 
 ### Pull request: you review
 
-| You want to | Do this |
-|---|---|
-| accept it | Merge it. All its issues close |
-| have it changed | Comment on it, and label its inception issue `approve` again |
-| have a correction hold next time, too | Say so in the comment. It goes into the project's `AGENTS.md` |
-| have something new | Open a new inception issue |
+- **Accept it:** merge it. All its issues close.
+- **Have it changed:** comment on it, and label its inception issue `approve` again.
+- **Have a correction hold next time, too:** say so in the comment. It goes into the project's `AGENTS.md`.
+- **Ask for something new:** open a new inception issue.
 
 ### Operation: it reports
 
 Once a day, sotaispace reports on production. Each problem becomes an issue without a label.
 
-| You want to | Do this |
-|---|---|
-| have a problem solved | Label its issue `approve`, and `construction` or `inception`, whichever it proposes |
-| leave it | Close the issue. It is not opened again |
+- **Have a problem solved:** label its issue `approve`, and `construction` or `inception`, whichever it proposes.
+- **Leave it:** close the issue. It is not opened again.
 
 ## Safety
 
