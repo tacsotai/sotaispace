@@ -9,13 +9,11 @@ sotaispace is a workspace that moves your projects forward every day.
 
 ## Concept
 
-You write an issue and label it `approve`. Within minutes, unless its models are busy, sotaispace picks it up: it investigates, writes down what to build, builds it, tests it on staging, checks the result against your request, corrects it, and hands you one pull request. Larger work is split into several issues first. You approve once, at the start, and review once, at the end. When basic choices are open, such as the framework or where it runs, it asks you about all of them before anything is built. Then you merge, and decide what comes next. sotaispace also reports on production.
+You write an issue and label it `approve`. sotaispace investigates it, writes down what to build, builds and tests it, checks the result against your request, and hands you one pull request. You approve once, at the start, and review once, at the end. When basic choices are open, such as the framework, it asks you before anything is built.
 
-The work goes through three phases, [inception](WORKFLOW.md#inception), [construction](WORKFLOW.md#construction), and [operation](WORKFLOW.md#operation), inspired by [AI-DLC](https://awslabs.github.io/aidlc-workflows/).
+The work goes through [inception](WORKFLOW.md#inception), [construction](WORKFLOW.md#construction), and [operation](WORKFLOW.md#operation), inspired by [AI-DLC](https://awslabs.github.io/aidlc-workflows/). Your request is looked at from the technical, marketing, legal, finance, and operations side, and together with your other projects.
 
-Nobody can see everything a project needs. So before anything is built, sotaispace looks at your request from the technical, marketing, legal, finance, and operations side, and checks it against the other projects in your workspace.
-
-sotaispace is not an agent itself. It runs the ones you choose, such as Claude Code, or OpenCode with models on your own machines, with the rules in [.sotai/](.sotai/AGENTS.md). Like `.claude/`, that folder only holds rules, settings, and scripts.
+sotaispace is not an agent itself. It runs the one you choose, such as Claude Code, or OpenCode with a local model, with the rules in [.sotai/](.sotai/AGENTS.md).
 
 ## Workflow
 
@@ -212,11 +210,18 @@ Once a day, sotaispace reports on production. Each problem becomes an issue with
 
 ## Safety
 
-- **You merge, and you release.** Between your approval and the pull request, nobody but sotaispace looks at the work. It pushes only to its own `sotai/<issue number>` branches and deploys only to staging.
-- It is told never to merge, push to the default branch, add `approve` itself, change production, or force-push. [Hooks](.sotai/hooks/README.md) refuse what a program can check, including pushes that contain what looks like a secret. They catch mistakes; they are not a sandbox. Protect the default branch, give the machine only the credentials the agent may use, and a read-only account for production.
-- It skips a project whose clone has local changes, so your own work there is left alone. Only leftovers on its own `sotai/` branches are put aside, with `git stash`.
-- Pull requests of a project share one staging environment, so staging shows the one that was deployed last.
-- Legal, tax, and similar findings are drafts. Have a qualified professional review them.
+Between your approval and the pull request, nobody but sotaispace looks at the work.
+
+| What could happen | What sotaispace does | What you do |
+|---|---|---|
+| A change you did not accept gets in | Pushes only to its own `sotai/` branches. It never merges, force-pushes, or adds `approve` | Protect the default branch |
+| Production is damaged | Deploys only to staging | Give it an account for production that can only read |
+| A secret gets out | Refuses pushes that contain what looks like one | Give the machine only the credentials the agent may use |
+| Your own work in a clone is lost | Skips a project with local changes. Only leftovers on its own branches are put aside, with `git stash` | |
+| Staging shows another pull request | Shares one staging for each project | Remember that the last one deployed is there |
+| A legal or tax finding is wrong | Calls it a draft | Have a professional review it |
+
+The agent is told these rules, and [hooks](.sotai/hooks/README.md) refuse what a program can check. They catch mistakes. They are not a sandbox.
 
 ## Contributing
 
