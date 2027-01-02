@@ -53,19 +53,16 @@ d->>A: create "inception" issues & label "approve"
 
 ## Getting started
 
-You need macOS or Linux, `git`, [`gh`](https://cli.github.com/), and [Claude Code](https://claude.com/claude-code), logged in. Then one command installs sotaispace:
+You need macOS or Linux, `git`, [`gh`](https://cli.github.com/), logged in, and one agent:
+
+- [Claude Code](https://claude.com/claude-code), logged in, or
+- a local model: [OpenCode](https://opencode.ai/), and a running model server such as Ollama, with [enough context](.sotai/DESIGN.md#local-models)
+
+One command installs sotaispace. It asks which of the two you use.
 
 ```bash
 git clone https://github.com/tacsotai/sotaispace.git && sotaispace/.sotai/bin/install.sh
 ```
-
-With a local model instead of Claude Code, install [OpenCode](https://opencode.ai/), start your model server, and add `local`:
-
-```bash
-git clone https://github.com/tacsotai/sotaispace.git && sotaispace/.sotai/bin/install.sh local
-```
-
-That finds Ollama on this machine. For another server, add its address, such as `local http://127.0.0.1:8080`. Give the model [enough context](.sotai/DESIGN.md#local-models).
 
 From now on, in the folder `sotaispace`:
 

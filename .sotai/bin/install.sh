@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Create config.env and schedule the runs (launchd on macOS, systemd on Linux).
-#   install.sh                              with Claude Code
-#   install.sh local [<server> [<model>]]   with a local model, through OpenCode. The
-#     server is http://127.0.0.1:11434 (Ollama) unless you name another one with the
-#     OpenAI API. The model can be left out when the server has only one.
+#   install.sh                              asks which agent to use, the first time
+#   install.sh claude                       with Claude Code, without asking
+#   install.sh local [<server> [<model>]]   with a local model, through OpenCode, without
+#     asking. The server is http://127.0.0.1:11434 (Ollama) unless you name another one
+#     with the OpenAI API. The model can be left out when the server has only one.
 # Changes to the schedule in config.env take effect without running it again.
 set -euo pipefail
 SOTAI="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,8 +30,26 @@ local_model() {
   [[ "$model" =~ ^[A-Za-z0-9._:/@+-]+$ ]] || { echo "Cannot use a model with this name: $model" >&2; return 1; }
 }
 
+# choose: ask for the agent, and for the server of a local model. Sets choice.
+choose() {
+  local n server
+  printf 'Which agent does the work?\n  1  Claude Code\n  2  A local model, through OpenCode\nNumber [1]: '
+  read -r n || return 1
+  case "${n:-1}" in
+    1) choice=(claude) ;;
+    2) printf 'Address of the model server [http://127.0.0.1:11434]: '
+       read -r server || return 1
+       choice=(local "${server:-http://127.0.0.1:11434}") ;;
+    *) echo "Answer 1 or 2." >&2; return 1 ;;
+  esac
+}
+
+if [ $# -eq 0 ] && [ ! -f "$SOTAI/config.env" ] && [ -t 0 ]; then
+  choose || exit 1
+  set -- "${choice[@]}"
+fi
 case "${1:-}" in
-  '') ;;
+  ''|claude) ;;
   local)
     [ ! -f "$SOTAI/config.env" ] \
       || { echo "$SOTAI/config.env is there already. Change the models in it, or move it away first." >&2; exit 1; }
@@ -38,7 +57,7 @@ case "${1:-}" in
     source "$SOTAI/bin/speed.sh"
     shift; local_model "$@" || exit 1
     ;;
-  *) echo "usage: $0 [local [<server> [<model>]]]" >&2; exit 1 ;;
+  *) echo "usage: $0 [claude | local [<server> [<model>]]]" >&2; exit 1 ;;
 esac
 
 created=""
