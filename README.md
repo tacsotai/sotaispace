@@ -204,11 +204,24 @@ Once a day, sotaispace reports on production. Each problem becomes an issue with
 
 ## Safety
 
-- **You merge, and you release.** Between your approval and the pull request, nobody but sotaispace looks at the work. It pushes only to its own `sotai/<issue number>` branches and deploys only to staging.
-- It is told never to merge, push to the default branch, add `approve` itself, change production, or force-push. [Hooks](.sotai/hooks/README.md) refuse what a program can check, including pushes that contain what looks like a secret. They catch mistakes; they are not a sandbox. Protect the default branch, give the machine only the credentials the agent may use, and a read-only account for production.
-- It skips a project whose clone has local changes, so your own work there is left alone. Only leftovers on its own `sotai/` branches are put aside, with `git stash`.
-- Pull requests of a project share one staging environment, so staging shows the one that was deployed last.
-- Legal, tax, and similar findings are drafts. Have a qualified professional review them.
+Between your approval and the pull request, nobody but sotaispace looks at the work.
+
+### What it does not do
+
+- It pushes only to its own `sotai/<issue number>` branches, and deploys only to staging.
+- It is told never to merge, push to the default branch, add `approve` itself, change production, or force-push.
+- [Hooks](.sotai/hooks/README.md) refuse what a program can check, including pushes that contain what looks like a secret. They catch mistakes; they are not a sandbox.
+
+### Your work in the same folder
+
+- It skips a project whose clone has local changes, so your own work there is left alone.
+- Only leftovers on its own `sotai/` branches are put aside, with `git stash`.
+
+### What is up to you
+
+- **Merge and release:** only you do that. Pull requests of a project share one staging environment, so staging shows the one that was deployed last.
+- **Limit what it can reach:** protect the default branch, give the machine only the credentials the agent may use, and a read-only account for production.
+- **Have findings reviewed:** legal, tax, and similar ones are drafts. Ask a qualified professional.
 
 ## Contributing
 
