@@ -53,37 +53,45 @@ d->>A: create "inception" issues & label "approve"
 
 ## Getting started
 
-You need macOS or Linux, `git`, [`gh`](https://cli.github.com/), logged in, and one agent:
+You need macOS or Linux, `git`, [`gh`](https://cli.github.com/), and [Claude Code](https://claude.com/claude-code) or [OpenCode](https://opencode.ai/) with a [local model](.sotai/DESIGN.md#local-models).
 
-- [Claude Code](https://claude.com/claude-code), logged in, or
-- a local model: [OpenCode](https://opencode.ai/), and a running model server such as Ollama, with [enough context](.sotai/DESIGN.md#local-models)
-
-One command installs sotaispace. It asks which of the two you use.
+### 1. Install
 
 ```bash
 git clone https://github.com/tacsotai/sotaispace.git && sotaispace/.sotai/bin/install.sh
 ```
 
-From now on, in the folder `sotaispace`:
+It asks whether you use Claude Code or a local model, and sets up the rest.
+
+### 2. Add a project
+
+```bash
+cd sotaispace && .sotai/bin/add.sh <owner>/<repo>
+```
+
+Not on GitHub? See [Git services](#git-services).
+
+### 3. Open an issue
+
+Write what you want in an issue of the project, and label it `inception` and `approve`. Work starts within ten minutes, and you get a pull request to review.
+
+### Good to know
+
+- When basic choices are open, sotaispace asks you first. Label the issue `approve` again to accept what it recommends, or comment before that.
+- If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it. Until it is merged, nothing is deployed to staging.
 
 | To | Run |
 |---|---|
-| add a project on GitHub | `.sotai/bin/add.sh <owner>/<repo>` |
-| add one on [another service](#git-services) | `.sotai/bin/add.sh https://git.example.com/<owner>/<repo> forgejo` |
-| start now, not within ten minutes | `.sotai/bin/run.sh` |
+| start now | `.sotai/bin/run.sh` |
 | see what it would do, and what it skips | `.sotai/bin/run.sh --dry-run` |
 | stop and remove the schedule | `.sotai/bin/uninstall.sh` |
-
-Then open an issue in the project, and label it `inception` and `approve`. That is all you approve, unless sotaispace asks you to decide basic choices first. Label the issue `approve` again to accept what it recommends, or comment before that. The next thing you review is the pull request.
-
-If the project has no `AGENTS.md`, the first construction issue adds one from [the template](.sotai/templates/AGENTS.md). Check how it builds and deploys the project before you merge it. Until it is merged, nothing is deployed to staging.
 
 ## Structure
 
 ```
 sotaispace/
 ├── .sotai/
-│   ├── bin/             # the commands above
+│   ├── bin/             # the commands, such as add.sh and run.sh
 │   ├── config.env       # your settings: schedule, models, Git services, notifications
 │   ├── opencode.json    # only with a local model: its server and its name
 │   ├── *.md             # the rules for the agent; DESIGN.md explains how it all works
@@ -152,7 +160,13 @@ sotaispace recognizes the service from each project's `origin`, so one workspace
 | [Forgejo](https://forgejo.org/) | `curl`, `jq`, and an access token. New |
 | Others | A few small files, described in [.sotai/services/](.sotai/services/README.md) |
 
-For a server of your own, name its service when you add the first project: `add.sh <URL> gitlab`, or `forgejo`. That adds a `git_service` line to `.sotai/config.env`. `add.sh` also says how to log in. On GitLab, read "merge request" wherever this page says "pull request".
+For a server of your own, name its service when you add the first project:
+
+```bash
+.sotai/bin/add.sh https://git.example.com/<owner>/<repo> forgejo    # or gitlab
+```
+
+That adds a `git_service` line to `.sotai/config.env`. `add.sh` also says how to log in. On GitLab, read "merge request" wherever this page says "pull request".
 
 ## Notifications
 
