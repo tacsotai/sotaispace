@@ -4,6 +4,50 @@ How sotaispace does what [README.md](../README.md) and [WORKFLOW.md](../WORKFLOW
 
 All settings are in `config.env`, and `config.example.env` explains each one. The numbers here are the defaults.
 
+## From a folder to a pull request
+
+```
+bin/install.sh        asks for your agent, writes config.env, and registers schedule.sh
+      │
+      ▼
+bin/schedule.sh       called every minute by launchd (macOS) or systemd (Linux).
+      │               Starts a run when one is due and none is going on
+      ▼
+bin/run.sh            goes through the folders of the workspace, again and again
+      │               until there is nothing left to do
+      ├─ new folder?  see "New folders"
+      ▼
+issue with approve?   asked from the Git service, through services/<name>.sh
+      │
+      ▼
+model for the phase   from config.env, such as CONSTRUCTION_MODELS
+      │
+      ▼
+agent                 Claude Code or OpenCode, with the rules in AGENTS.md and
+      │               inception.md, construction.md, or operation.md.
+      │               It reads and writes issues with bin/hub.sh
+      ▼
+pull request          checked, and then a notification to you, by bin/notify.sh
+```
+
+### New folders
+
+To add a repository, clone it into the workspace, or move a clone there. Nothing else is registered anywhere: the folders are the list of projects. To take one out, move it away.
+
+For each folder, `run.sh` does this:
+
+| It looks at | If so | If not |
+|---|---|---|
+| Is it a clone? | goes on | says so once, and leaves it alone |
+| Is the server of its `origin` known? `github.com` and `gitlab.com` are, and those with a `git_service` line | goes on | asks the server whether it is Forgejo or GitLab, without a login, and adds the line to `config.env`. If it is neither, says so once |
+| Are you logged in there? | goes on | says once how to log in, and looks again in the next round |
+| Is it new here? | creates the missing labels, and notes that in `work/<folder>/joined` | goes on |
+| Is there an issue with `approve`? | works on it | goes to the next folder |
+
+- **When:** at the start of a run, after every task, and every five minutes while there is nothing to do. A model in the middle of a long session does not see a new folder before that ends.
+- **A server behind SSH:** it is asked over `https://` at the same name. When its web address is another one, such as with a port, add the `git_service` line yourself.
+- **At once, by command:** `.sotai/bin/add.sh <owner>/<repo>`, or a URL, clones a repository and creates its labels.
+
 ## Runs
 
 - A run starts every ten minutes (`RUN_EVERY`), unless one is still going on, and lasts until no model finds anything to do.
@@ -24,6 +68,14 @@ All settings are in `config.env`, and `config.example.env` explains each one. Th
 - **Waiting:** when every model that could do the work is away, the issue keeps `approve` and waits.
 
 ## Local models
+
+The name of a local model stands in two files, and has to be the same in both:
+
+```
+config.env       CONSTRUCTION_MODELS="local"
+                      └─ model local ... opencode run ... --model local/<model>
+opencode.json                  └─ provider "local": the address of the server, and <model>
+```
 
 With a local model, `install.sh` asks the server which model it has, and writes the `model` line in `config.env` and the settings of OpenCode in `.sotai/opencode.json`, from [templates/opencode.json](templates/opencode.json). OpenCode reads that file in addition to your own settings. `install.sh local <server> <model>` does the same without a question. To change the model later, change it in both: a name that OpenCode does not know ends every session with "Model unavailable". `OPENCODE_CONFIG=.sotai/opencode.json opencode models --standalone` prints the names it knows. Give Ollama a context length of at least 32768 (`OLLAMA_CONTEXT_LENGTH`), or the agent loses its instructions. Keep `--standalone` in the line of the model: without it, OpenCode 2 may hand the work to its background service, which goes on after sotaispace ended the session, and takes the model away from the next one.
 
@@ -158,9 +210,26 @@ So the end is checked, not believed: sotaispace looks whether the pull request o
 ├── hooks/               # refuse what the rules forbid
 ├── generated.txt        # what the tools of each language create, and nobody commits
 ├── config.example.env   # settings; your copy is config.env
+├── opencode.json        # the server and the name of your local model (not committed)
 ├── mcp.json             # MCP servers for Claude Code
-├── bin/                 # run, schedule, check, add, install, uninstall
+├── bin/
+│   ├── install.sh       # settings and schedule; uninstall.sh removes the schedule
+│   ├── schedule.sh      # starts a run when it is due
+│   ├── run.sh           # a run: finds projects and work, and starts the agents
+│   ├── add.sh           # clones a repository and prepares it at once
+│   ├── hub.sh           # the commands the agent uses for issues and pull requests
+│   ├── check.sh         # compares construction issues with the facts
+│   ├── settings.sh      # loads config.env for the others, with these:
+│   ├── services.sh      #   which Git service a folder is on
+│   ├── models.sh        #   the model lines, and hours.sh: when the strong one checks
+│   ├── notify.sh        #   notifications
+│   ├── files.sh         #   which files are leftovers of tools
+│   ├── sessions.sh      # how sessions ended, and the limits that follow
+│   ├── speed.sh         # how fast a local model is
+│   ├── results.sh       # how often the work of a model passed
+│   └── parts.sh, text.pl, session.pl   # drafts of helpers; a session with a time limit
 ├── services/            # GitHub, GitLab, Forgejo, and how to add another
 ├── templates/           # AGENTS.md for your project, test-cases.yaml, opencode.json, the question for a draft
-└── work/                # test cases, reports, and agent logs (not committed)
+├── work/                # test cases, reports, and agent logs (not committed)
+└── run.log              # what every run did (not committed)
 ```

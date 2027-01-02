@@ -63,13 +63,9 @@ git clone https://github.com/tacsotai/sotaispace.git && sotaispace/.sotai/bin/in
 
 It asks whether you use Claude Code or a local model, and sets up the rest.
 
-### 2. Add a project
+### 2. Put a project into the folder
 
-```bash
-cd sotaispace && .sotai/bin/add.sh <owner>/<repo>
-```
-
-Not on GitHub? See [Git services](#git-services).
+Clone it into `sotaispace`, or move a clone there. sotaispace finds it within ten minutes, or after the task it is working on, and creates its labels in the repository.
 
 ### 3. Open an issue
 
@@ -86,34 +82,21 @@ Write what you want in an issue of the project, and label it `inception` and `ap
 | see what it would do, and what it skips | `.sotai/bin/run.sh --dry-run` |
 | stop and remove the schedule | `.sotai/bin/uninstall.sh` |
 
-## Structure
+## How it works
 
-```
-sotaispace/
-├── .sotai/
-│   ├── bin/             # the commands, such as add.sh and run.sh
-│   ├── config.env       # your settings: schedule, models, Git services, notifications
-│   ├── opencode.json    # only with a local model: its server and its name
-│   ├── *.md             # the rules for the agent; DESIGN.md explains how it all works
-│   ├── work/            # notes and logs of each issue
-│   └── run.log          # what happened
-├── WORKFLOW.md          # what happens in each phase
-├── AGENTS.md            # rules for developing sotaispace itself
-├── repo-a/              # your projects, each its own git repository
-└── repo-b/
-```
+You run `install.sh` once. The rest follows from it:
 
-How a run finds its model:
+1. `install.sh` writes your settings to `.sotai/config.env` and starts the schedule.
+2. Every ten minutes the schedule starts `run.sh`, unless it is still running.
+3. `run.sh` goes through the folders here. It prepares a new project, and looks for issues labeled `approve` in all of them.
+4. For each issue it starts the agent and model that `config.env` names, and you get a pull request.
 
-```
-schedule, every ten minutes
-└─ bin/run.sh            looks for issues with "approve" in repo-a, repo-b
-   └─ config.env         CONSTRUCTION_MODELS="local"
-      └─ config.env      model local ... opencode run ... --model local/<model>
-         └─ opencode.json   provider "local": the address of the server, and <model>
-```
+What it did is in `.sotai/run.log`. To look closer:
 
-With Claude Code, the chain ends at its `model` line. `install.sh` writes both files. OpenCode also reads your own `~/.config/opencode/opencode.json`, so the provider can be there instead.
+- [From a folder to a pull request](.sotai/DESIGN.md#from-a-folder-to-a-pull-request): each step, with the file that does it
+- [New folders](.sotai/DESIGN.md#new-folders): how a project is recognized, and what happens when it is not
+- [Files](.sotai/DESIGN.md#files): what every file is for
+- [WORKFLOW.md](WORKFLOW.md): what happens to an issue in each phase
 
 All project state lives on the issues and pull requests, so you can stop sotaispace at any time and it picks up where it left off.
 
@@ -160,13 +143,7 @@ sotaispace recognizes the service from each project's `origin`, so one workspace
 | [Forgejo](https://forgejo.org/) | `curl`, `jq`, and an access token. New |
 | Others | A few small files, described in [.sotai/services/](.sotai/services/README.md) |
 
-For a server of your own, name its service when you add the first project:
-
-```bash
-.sotai/bin/add.sh https://git.example.com/<owner>/<repo> forgejo    # or gitlab
-```
-
-That adds a `git_service` line to `.sotai/config.env`. `add.sh` also says how to log in. On GitLab, read "merge request" wherever this page says "pull request".
+sotaispace recognizes a GitLab or Forgejo server of your own by itself, and notes it in `.sotai/config.env`. If it needs you to log in, the notification says how. On GitLab, read "merge request" wherever this page says "pull request".
 
 ## Notifications
 
